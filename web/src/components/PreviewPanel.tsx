@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { docxToHtml, type DocPageStyle } from './docxRender';
+import PdfCanvas from './PdfCanvas';
 import './preview.css';
 
 export interface PreviewFile {
@@ -33,6 +34,7 @@ export default function PreviewPanel({
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [docStyle, setDocStyle] = useState<DocPageStyle | null>(null);
+  const [pdfBuf, setPdfBuf] = useState<ArrayBuffer | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -40,10 +42,16 @@ export default function PreviewPanel({
     setRows(null);
     setError(null);
     setZoom(1);
+    setDocStyle(null);
+    setPdfBuf(null);
     if (!file) return;
     const ext = file.name.toLowerCase().split('.').pop() ?? '';
-    if (ext === 'pdf') return; // via iframe
-    if (ext === 'docx') {
+    if (ext === 'pdf') {
+      fetch(`/api/files/${file.id}/content`)
+        .then((r) => r.arrayBuffer())
+        .then(setPdfBuf)
+        .catch((e) => setError(String(e)));
+    } else if (ext === 'docx') {
       fetch(`/api/files/${file.id}/content`)
         .then((r) => r.arrayBuffer())
         .then(async (buf) => {
@@ -64,23 +72,21 @@ export default function PreviewPanel({
     }
   }, [file]);
 
-  // Zoom awal: pas-lebar kertas ke panel.
-  const isDocOrPdf = (() => {
-    const ext = file?.name.toLowerCase().split('.').pop() ?? '';
-    return ext === 'pdf' || ext === 'docx';
-  })();
+  // Zoom awal fit-width untuk docx (ukuran kertas dari sectPr). Untuk PDF,
+  // fit-width dihitung PdfCanvas setelah halaman pertama terbaca (onPageWidth).
+  const ext = file?.name.toLowerCase().split('.').pop() ?? '';
   useEffect(() => {
-    if (!file || !isDocOrPdf) return;
+    if (!file || ext !== 'docx') return;
     const body = bodyRef.current;
     if (!body) return;
     const paperW = docStyle?.pageW ?? 794;
     const fit = Math.min(1, Math.max(ZOOM_MIN, (body.clientWidth - 2 * 16) / paperW));
     setZoom(+fit.toFixed(2));
-  }, [file, isDocOrPdf, html, rows, docStyle]);
+  }, [file, ext, html, docStyle]);
+
+  const isDoc = ext === 'docx' || ext === 'pdf';
 
   if (!file) return null;
-  const ext = file.name.toLowerCase().split('.').pop() ?? '';
-  const isDoc = ext === 'docx' || ext === 'pdf';
 
   return (
     <aside className="preview">
@@ -130,14 +136,20 @@ export default function PreviewPanel({
       </header>
       <div ref={bodyRef} className={`preview-body${isDoc ? ' preview-paper-bg' : ''}`}>
         {error && <p className="preview-error">{error}</p>}
-        {!error && ext === 'pdf' && (
-          <div className="preview-scaler" style={{ transform: `scale(${zoom})` }}>
-            <iframe
-              title={file.name}
-              src={`/api/files/${file.id}/content`}
-              className="preview-frame"
-            />
-          </div>
+        {!error && ext === 'pdf' && pdfBuf && (
+          <PdfCanvas
+            key={file.id}
+            buf={pdfBuf}
+            zoom={zoom}
+            onPageWidth={(px) => {
+              // fit-width berdasarkan lebar halaman PDF asli
+              const body = bodyRef.current;
+              if (body && px > 0) {
+                const fit = Math.min(1, Math.max(ZOOM_MIN, (body.clientWidth - 2 * 16) / px));
+                setZoom(+fit.toFixed(2));
+              }
+            }}
+          />
         )}
         {!error && html !== null && (
           <div
