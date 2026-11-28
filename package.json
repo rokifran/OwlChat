@@ -21,10 +21,11 @@
     "format": "prettier --write \"src/**/*.{ts,tsx}\" \"web/src/**/*.{ts,tsx}\""
   },
   "dependencies": {
+    "@hono/node-server": "^1.19.7",
+    "@modelcontextprotocol/sdk": "^1.24.0",
     "better-sqlite3": "^12.4.1",
     "hono": "^4.10.7",
-    "@hono/node-server": "^1.19.7",
-    "@modelcontextprotocol/sdk": "^1.24.0"
+    "jszip": "3.10.2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -35,14 +36,14 @@
     "@vitejs/plugin-react": "^5.1.4",
     "concurrently": "^9.2.1",
     "eslint": "^9.39.1",
+    "mammoth": "^1.13.0",
     "prettier": "^3.7.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.48.1",
     "vite": "^7.2.7",
-    "mammoth": "^1.13.0",
-    "xlsx": "^0.18.5",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "xlsx": "^0.18.5"
   }
 }
