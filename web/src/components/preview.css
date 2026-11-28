@@ -186,3 +186,18 @@
     width: 100%;
   }
 }
+
+/* Halaman PDF hasil pdf.js — kertas putih berurutan */
+.pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  transition: width var(--dur-fast) var(--ease-standard);
+}
+
+.pdf-pages canvas.pdf-page {
+  display: block;
+  background: var(--doc-paper);
+  box-shadow: var(--shadow-lg);
+}

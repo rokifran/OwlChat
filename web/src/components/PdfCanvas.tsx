@@ -5,8 +5,8 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
 // Render halaman PDF ke canvas (ala viewer dokumen) — tampilan kertas putih
-// berurutan, zoom via lebar tampilan. Dipakai menggantikan iframe agar
-// pratinjau selalu ter-render tanpa bergantung plugin PDF browser.
+// berurutan. Zoom mengubah lebar tampilan canvas secara reaktif, PDF-nya
+// tidak dirender ulang.
 export default function PdfCanvas({
   buf,
   zoom,
@@ -19,9 +19,11 @@ export default function PdfCanvas({
   onPageWidth?: (px: number) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const baseWidths = useRef<number[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Muat & render sekali per file.
   useEffect(() => {
     let cancelled = false;
     const container = containerRef.current;
@@ -29,6 +31,7 @@ export default function PdfCanvas({
     setLoading(true);
     setError(null);
     container.textContent = '';
+    baseWidths.current = [];
 
     (async () => {
       try {
@@ -43,11 +46,13 @@ export default function PdfCanvas({
           canvas.width = Math.floor(viewport.width);
           canvas.height = Math.floor(viewport.height);
           canvas.className = 'pdf-page';
-          canvas.style.width = `${viewport.width / renderScale}px`;
+          const baseW = viewport.width / renderScale;
+          baseWidths.current.push(baseW);
+          canvas.style.width = `${baseW}px`;
           await page.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport }).promise;
           if (cancelled) return;
           container.appendChild(canvas);
-          if (i === 1) onPageWidth?.(viewport.width / renderScale);
+          if (i === 1) onPageWidth?.(baseW);
         }
         setLoading(false);
       } catch (e) {
@@ -63,11 +68,22 @@ export default function PdfCanvas({
     };
   }, [buf, maxPages]);
 
+  // Terapkan zoom ke lebar tampilan canvas (tanpa render ulang).
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const canvases = Array.from(container.querySelectorAll<HTMLCanvasElement>('canvas.pdf-page'));
+    canvases.forEach((c, i) => {
+      const base = baseWidths.current[i];
+      if (base) c.style.width = `${base * zoom}px`;
+    });
+  }, [zoom, loading]);
+
   return (
     <>
       {error && <p className="preview-error">{error}</p>}
       {loading && <p className="preview-loading">Memuat PDF…</p>}
-      <div ref={containerRef} className="pdf-pages" style={{ width: `${100 / zoom}%` }} />
+      <div ref={containerRef} className="pdf-pages" />
     </>
   );
 }
