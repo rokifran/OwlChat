@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 // Default style flowchart ala OwlChat: soft, satu warna per jenis shape,
 // panah netral tegas. Diterapkan otomatis bila kode belum punya classDef.
-function applyDefaultFlowchartStyle(code: string): string {
+export function applyDefaultFlowchartStyle(code: string): string {
   const trimmed = code.trim();
   if (!/^(flowchart|graph)\b/m.test(trimmed)) return code;
   if (/^\s*classDef\s/m.test(trimmed)) return code; // sudah distyle → hormati

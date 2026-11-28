@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { docxToHtml, type DocPageStyle } from './docxRender';
 import PdfCanvas from './PdfCanvas';
 import Markdown from './Markdown';
-import MermaidDiagram from './MermaidDiagram';
+import MermaidDiagram, { applyDefaultFlowchartStyle } from './MermaidDiagram';
 import './preview.css';
 
 export interface PreviewFile {
@@ -203,9 +203,92 @@ export default function PreviewPanel({
     return new XMLSerializer().serializeToString(clone);
   }
 
+  // Ekspor diagram: re-render dengan tema TERANG (teks gelap di kertas putih),
+  // lalu inline semua CSS ke atribut presentasi agar portabel ke viewer
+  // apa pun (Gwenview/QtSvg, Inkscape, Word).
+  async function exportDiagramSvgString(): Promise<string | null> {
+    if (!file || !mdText) return null;
+    const mermaid = (await import('mermaid')).default;
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: 'strict',
+      suppressErrorRendering: true,
+      look: 'classic',
+      htmlLabels: false,
+      flowchart: { htmlLabels: false },
+      theme: 'default', // tema terang untuk hasil ekspor
+    });
+    const { svg } = await mermaid.render(
+      `export-${Date.now()}`,
+      applyDefaultFlowchartStyle(mdText)
+    );
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    const el = doc.documentElement as unknown as SVGSVGElement;
+    // ukuran eksplisit dari viewBox
+    const vb = el.viewBox.baseVal;
+    el.setAttribute('width', String(vb.width || 800));
+    el.setAttribute('height', String(vb.height || 600));
+    // inline CSS → atribut presentasi
+    const styleEl = el.querySelector('style');
+    if (styleEl) {
+      const css = styleEl.textContent ?? '';
+      for (const rule of css.split('}')) {
+        const [sel, body] = rule.split('{');
+        if (!sel || !body) continue;
+        for (const selector of sel.split(',')) {
+          const target = selector.trim();
+          if (!target) continue;
+          let elements: Element[];
+          try {
+            elements = Array.from(el.querySelectorAll(target));
+          } catch {
+            continue;
+          }
+          for (const e2 of elements) {
+            for (const decl of body.split(';')) {
+              const idx = decl.indexOf(':');
+              if (idx < 0) continue;
+              const prop = decl.slice(0, idx).trim();
+              const value = decl.slice(idx + 1).replace(/!important/g, '').trim();
+              if (
+                ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'font-family', 'font-size', 'font-weight', 'text-anchor'].includes(prop) &&
+                value
+              ) {
+                e2.setAttribute(prop, value);
+              }
+            }
+          }
+        }
+      }
+      styleEl.remove();
+    }
+    // buang !important & atribut class/style (tanpa CSS engine pun tetap benar)
+    for (const e2 of Array.from(el.querySelectorAll('[style],[class]'))) {
+      const st = e2.getAttribute('style') ?? '';
+      if (st.includes('!important')) e2.setAttribute('style', st.replace(/\s*!important/g, ''));
+      e2.removeAttribute('class');
+    }
+    el.removeAttribute('class');
+    el.removeAttribute('style');
+    // Kertas putih eksplisit — tanpa transparansi agar viewer apa pun
+    // (Gwenview dll) tidak menampilkannya gelap.
+    const NS = 'http://www.w3.org/2000/svg';
+    const bg = doc.createElementNS(NS, 'rect');
+    bg.setAttribute('x', '0');
+    bg.setAttribute('y', '0');
+    bg.setAttribute('width', '100%');
+    bg.setAttribute('height', '100%');
+    bg.setAttribute('fill', '#ffffff');
+    el.insertBefore(bg, el.firstChild);
+    return new XMLSerializer().serializeToString(el);
+  }
+
   async function downloadSvg(): Promise<void> {
-    const xml = svgMarkup();
-    if (!xml || !file) return;
+    if (!file) return;
+    const xml = isDiagram
+      ? await exportDiagramSvgString()
+      : svgMarkup();
+    if (!xml) return;
     triggerDownload(
       new Blob([xml], { type: 'image/svg+xml' }),
       file.name.replace(/\.\w+$/, '') + '.svg'
@@ -213,8 +296,11 @@ export default function PreviewPanel({
   }
 
   async function downloadPng(): Promise<void> {
-    const xml = svgMarkup();
-    if (!xml || !file) return;
+    if (!file) return;
+    const xml = isDiagram
+      ? await exportDiagramSvgString()
+      : svgMarkup();
+    if (!xml) return;
     const url = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(xml)))}`;
     const img = new Image();
     await new Promise<void>((resolve, reject) => {
