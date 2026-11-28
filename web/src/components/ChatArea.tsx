@@ -169,6 +169,17 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                       <Markdown text={m.content.replace(/\[\[file:[^\]]+\]\]/g, '')} />
                     )}
                   </div>
+                  {/* Hasil gambar (mis. SVG dari D2) tampil inline di chat, ala mermaid */}
+                  {m.files?.filter((f) => /\.(svg|png|jpe?g|gif)$/i.test(f.name)).map((f) => (
+                    <img
+                      key={f.id}
+                      className="msg-inline-img"
+                      src={`/api/files/${f.id}/content`}
+                      alt={f.name}
+                      title={`Buka pratinjau ${f.name}`}
+                      onClick={() => setPreviewFile(f)}
+                    />
+                  ))}
                   <UsageFooter model={m.model} usage={m.usage} toolCalls={m.toolCalls} />
                 </>
               )}

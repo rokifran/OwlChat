@@ -315,6 +315,25 @@
   width: 100%;
 }
 
+.msg-inline-img {
+  display: block;
+  max-width: 100%;
+  max-height: 520px;
+  width: auto;
+  height: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--doc-paper, var(--bg-elevated));
+  box-shadow: var(--shadow-sm);
+  cursor: zoom-in;
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+}
+
+.msg-inline-img:hover {
+  border-color: var(--accent);
+}
+
 .chat-files {
   display: flex;
   flex-wrap: wrap;
