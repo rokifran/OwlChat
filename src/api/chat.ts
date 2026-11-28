@@ -139,6 +139,7 @@ chat.post('/stream', async (c) => {
     'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user.',
     'Untuk file (PDF/DOCX/XLSX), gunakan tool modifikasi_dokumen/spreadsheet — path sudah tersedia di bawah, jangan mengarang path lain.',
     'Hasil file yang kamu buat harus disimpan dengan ekstensi yang sama seperti asalnya, di folder yang sama.',
+    'Untuk DIAGRAM/FLOWCHART: gunakan tool buat_diagram (kode mermaid, tanpa fence) untuk menyimpan file .mmd, DAN sertakan kode mermaid dalam code block ```mermaid pada jawabanmu — keduanya otomatis dirender sebagai gambar di aplikasi, jangan hanya menulis ASCII art.',
   ];
   if (chatFiles.length > 0) {
     systemParts.push(

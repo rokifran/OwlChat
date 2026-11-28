@@ -17,6 +17,7 @@ from mcp.server.stdio import stdio_server
 from mcp.types import TextContent, Tool
 
 from tools.documents import DOCS_TOOL, handle_documents
+from tools.diagrams import DIAGRAM_TOOL, handle_diagrams
 from tools.markdown import MD_TOOL, handle_markdown
 from tools.search import SEARCH_TOOL, handle_search
 from tools.spreadsheet import XLSX_TOOL, handle_spreadsheet
@@ -25,13 +26,14 @@ MAX_OUTPUT = 60_000  # karakter yang dikembalikan ke LLM
 
 app = Server("owlchat-tools")
 
-TOOLS: list[Tool] = [DOCS_TOOL, MD_TOOL, XLSX_TOOL, SEARCH_TOOL]
+TOOLS: list[Tool] = [DOCS_TOOL, MD_TOOL, XLSX_TOOL, SEARCH_TOOL, DIAGRAM_TOOL]
 
 HANDLERS = {
     "modifikasi_dokumen": handle_documents,
     "markdown": handle_markdown,
     "spreadsheet": handle_spreadsheet,
     "pencarian_web": handle_search,
+    "buat_diagram": handle_diagrams,
 }
 
 

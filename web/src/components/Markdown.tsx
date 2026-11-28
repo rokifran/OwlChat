@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import MermaidDiagram from './MermaidDiagram';
 
 // Markdown ringan: heading, list, code block/inline, bold, italic, link,
 // blockquote, horizontal rule. Render sebagai elemen React (bukan innerHTML).
@@ -35,6 +36,7 @@ export default function Markdown({ text }: { text: string }) {
   let list: ReactNode[] = [];
   let listOrdered = false;
   let code: string[] | null = null;
+  let codeLang = '';
   let quote: string[] = [];
   let para: string[] = [];
 
@@ -71,13 +73,22 @@ export default function Markdown({ text }: { text: string }) {
       if (code === null) {
         flushAll(key);
         code = [];
+        codeLang = line.trim().slice(3).toLowerCase();
       } else {
-        blocks.push(
-          <pre key={key} className="md-pre">
-            <code>{(code as string[]).join('\n')}</code>
-          </pre>
-        );
+        const lang = codeLang;
+        const body = (code as string[]).join('\n');
+        if (lang === 'mermaid') {
+          // Diagram dirender langsung (mermaid.js), bukan sebagai kode.
+          blocks.push(<MermaidDiagram key={key} code={body} />);
+        } else {
+          blocks.push(
+            <pre key={key} className="md-pre">
+              <code>{body}</code>
+            </pre>
+          );
+        }
         code = null;
+        codeLang = '';
       }
       continue;
     }
@@ -130,11 +141,15 @@ export default function Markdown({ text }: { text: string }) {
   flushAll('end');
   if (code !== null && code.length) {
     const codeLines = code as string[];
-    blocks.push(
-      <pre key="end-code" className="md-pre">
-        <code>{codeLines.join('\n')}</code>
-      </pre>
-    );
+    if (codeLang === 'mermaid') {
+      blocks.push(<MermaidDiagram key="end-code" code={codeLines.join('\n')} />);
+    } else {
+      blocks.push(
+        <pre key="end-code" className="md-pre">
+          <code>{codeLines.join('\n')}</code>
+        </pre>
+      );
+    }
   }
   return <>{blocks}</>;
 }

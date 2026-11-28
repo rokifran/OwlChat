@@ -335,3 +335,48 @@
   background: var(--doc-paper);
   box-shadow: var(--shadow-lg);
 }
+
+/* Diagram mermaid — dirender client-side */
+.mermaid-diagram {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3);
+  background: var(--doc-paper);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  margin: 0 0 var(--space-3);
+  overflow-x: auto;
+}
+
+.mermaid-diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-error {
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  margin: 0 0 var(--space-3);
+}
+
+.mermaid-error pre {
+  background: var(--bg-code);
+  color: var(--text-primary);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  overflow-x: auto;
+}
+
+.preview-mmd {
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+/* Diagram di area chat */
+.msg-assistant-text .mermaid-diagram {
+  background: var(--bg-code);
+}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { docxToHtml, type DocPageStyle } from './docxRender';
 import PdfCanvas from './PdfCanvas';
 import Markdown from './Markdown';
+import MermaidDiagram from './MermaidDiagram';
 import './preview.css';
 
 export interface PreviewFile {
@@ -67,6 +68,12 @@ export default function PreviewPanel({
       toTable(file).then(setRows).catch((e) => setError(String(e)));
     } else if (ext === 'md') {
       // Markdown dirender (ala Obsidian), bukan teks mentah.
+      fetch(`/api/files/${file.id}/content`)
+        .then((r) => r.text())
+        .then((t) => setMdText(t))
+        .catch((e) => setError(String(e)));
+    } else if (ext === 'mmd' || ext === 'mermaid') {
+      // File diagram mermaid → dirender sebagai diagram.
       fetch(`/api/files/${file.id}/content`)
         .then((r) => r.text())
         .then((t) => setMdText(t))
@@ -199,8 +206,12 @@ export default function PreviewPanel({
           </div>
         )}
         {!error && mdText !== null && (
-          <div className="preview-md">
-            <Markdown text={mdText} />
+          <div className={ext === 'mmd' || ext === 'mermaid' ? 'preview-mmd' : 'preview-md'}>
+            {ext === 'mmd' || ext === 'mermaid' ? (
+              <MermaidDiagram code={mdText} />
+            ) : (
+              <Markdown text={mdText} />
+            )}
           </div>
         )}
         {!error && html === null && rows === null && mdText === null && ext !== 'pdf' && (
