@@ -371,6 +371,194 @@ def _pdf_op(path: Path, op: str, args: dict, out: Path) -> str:
     return json.dumps({"hasil": str(out)})
 
 
+# ============ konversi: DOCX ⇄ PDF ============
+
+def _docx_ke_pdf(path: Path, out: Path) -> str:
+    """Render docx ke PDF dengan reportlab: paragraf (bold/italic/underline/
+    size/alignment), spacing, gambar inline, tabel — tanpa LibreOffice."""
+    from docx.oxml.ns import qn
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.enums import TA_LEFT, TA_CENTER, TA_RIGHT, TA_JUSTIFY
+    from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer,
+                                    Image as RLImage, Table as RLTable, TableStyle)
+    from reportlab.lib import colors
+
+    import docx
+    doc = docx.Document(str(path))
+
+    sect = None
+    for el in doc.element.body.iter():
+        if el.tag == qn('w:sectPr'):
+            sect = el
+            break
+    # reportlab dalam POINT: 1 pt = 20 twips
+    def attr_pt(el, name, fallback):
+        v = el.get(qn(name)) if el is not None else None
+        return int(v) / 20 if v else fallback
+
+    page_w = attr_pt(sect, 'w:w', 595.27)   # A4 pt
+    page_h = attr_pt(sect, 'w:h', 841.89)
+    m_top = attr_pt(sect, 'w:top', 72)
+    m_right = attr_pt(sect, 'w:right', 72)
+    m_bottom = attr_pt(sect, 'w:bottom', 72)
+    m_left = attr_pt(sect, 'w:left', 72)
+
+    # default font dari styles.xml (lxml API)
+    base_font = 'Times-Roman'
+    base_size = 11
+    try:
+        dd = doc.styles.element.find(
+            f"{qn('w:docDefaults')}/{qn('w:rPrDefault')}/{qn('w:rPr')}"
+        )
+        if dd is not None:
+            fonts = dd.find(qn('w:rFonts'))
+            ascii_font = fonts.get(qn('w:ascii')) if fonts is not None else None
+            sz_el = dd.find(qn('w:sz'))
+            if ascii_font:
+                base_font = ascii_font if ascii_font in ('Times New Roman', 'Times') else 'Helvetica'
+            if sz_el is not None and sz_el.get(qn('w:val')):
+                base_size = int(sz_el.get(qn('w:val'))) / 2
+    except Exception:
+        pass
+
+    ALIGN = {'LEFT': TA_LEFT, 'CENTER': TA_CENTER, 'RIGHT': TA_RIGHT, 'JUSTIFY': TA_JUSTIFY}
+
+    def run_markup(r) -> str:
+        text = ''
+        for node in r._element.iterchildren():
+            if node.tag == qn('w:t'):
+                text += str(node.text or '')
+            elif node.tag == qn('w:br'):
+                text += '<br/>'
+        if not text:
+            return ''
+        text = text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+        rPr = r._element.find(qn('w:rPr'))
+        tag_open, tag_close = '', ''
+        if rPr is not None:
+            if rPr.find(qn('w:b')) is not None:
+                tag_open += '<b>'; tag_close = '</b>' + tag_close
+            if rPr.find(qn('w:i')) is not None:
+                tag_open += '<i>'; tag_close = '</i>' + tag_close
+            if rPr.find(qn('w:u')) is not None:
+                tag_open += '<u>'; tag_close = '</u>' + tag_close
+            sz = rPr.find(qn('w:sz'))
+            size = int(sz.get(qn('w:val'))) / 2 if sz is not None and sz.get(qn('w:val')) else None
+            color_el = rPr.find(qn('w:color'))
+            color = (color_el.get(qn('w:val')) or '') if color_el is not None else ''
+            fontattr = ''
+            if size:
+                fontattr += f' size="{size}"'
+            if color and len(color) == 6:
+                fontattr += f' color="#{color}"'
+            if fontattr:
+                tag_open += f'<font{fontattr}>'; tag_close = '</font>' + tag_close
+        return tag_open + text + tag_close
+
+    def para_flowable(p):
+        pPr = p._p.find(qn('w:pPr'))
+        jc = None
+        space_before = space_after = 0
+        line_rule = None
+        if pPr is not None:
+            jcEl = pPr.find(qn('w:jc'))
+            jc = (jcEl.get(qn('w:val')) or '').upper() if jcEl is not None else None
+            sp = pPr.find(qn('w:spacing'))
+            if sp is not None:
+                space_before = int(sp.get(qn('w:before'))) / 20 if sp.get(qn('w:before')) else 0
+                space_after = int(sp.get(qn('w:after'))) / 20 if sp.get(qn('w:after')) else 0
+                lr = sp.get(qn('w:line'))
+                line_rule = (lr, sp.get(qn('w:lineRule'))) if lr else None
+        # gambar inline
+        for d in p._p.iter(qn('w:drawing')):
+            ext = d.find('.//' + qn('wp:extent'))
+            blip = d.find('.//' + qn('a:blip'))
+            if ext is None or blip is None:
+                continue
+            rid = blip.get(qn('r:embed'))
+            if not rid:
+                continue
+            part = doc.part.related_parts.get(rid)
+            if part is None:
+                continue
+            w = int(ext.get('cx')) / 12700  # EMU → pt
+            h = int(ext.get('cy')) / 12700
+            max_w = page_w - m_left - m_right
+            if w > max_w:
+                h = h * max_w / w
+                w = max_w
+            from io import BytesIO
+            img = RLImage(BytesIO(part.blob), width=w, height=h)
+            img.hAlign = 'CENTER'
+            return img
+        text_parts = [run_markup(r) for r in p.runs]
+        text = ''.join(text_parts).strip()
+        if not text:
+            size = base_size
+            if line_rule and line_rule[1] == 'auto':
+                size = int(line_rule[0]) / 20
+            return Spacer(1, size * 1.2)
+        align = ALIGN.get(jc or 'LEFT', TA_LEFT)
+        leading = base_size * 1.25
+        if line_rule and line_rule[1] == 'auto':
+            leading = int(line_rule[0]) / 20
+        st = ParagraphStyle(
+            'p', fontName=base_font, fontSize=base_size, leading=leading,
+            alignment=align, spaceBefore=space_before, spaceAfter=space_after,
+        )
+        return Paragraph(text, st)
+
+    story = []
+    for child in doc.element.body.iterchildren():
+        if child.tag == qn('w:p'):
+            p = docx.text.paragraph.Paragraph(child, doc)
+            fl = para_flowable(p)
+            if fl is not None:
+                story.append(fl)
+        elif child.tag == qn('w:tbl'):
+            tbl = docx.table.Table(child, doc)
+            data = []
+            for row in tbl.rows:
+                cells = []
+                for cell in row.cells:
+                    cell_text = '<br/>'.join(
+                        ''.join(run_markup(r) for r in p.runs).strip() or ' '
+                        for p in cell.paragraphs
+                    )
+                    cells.append(cell_text)
+                data.append(cells)
+            if data:
+                t = RLTable(data)
+                t.setStyle(TableStyle([
+                    ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
+                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                    ('LEFTPADDING', (0, 0), (-1, -1), 4),
+                    ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+                    ('TOPPADDING', (0, 0), (-1, -1), 2),
+                    ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
+                ]))
+                story.append(t)
+                story.append(Spacer(1, 6))
+
+    pdf_doc = SimpleDocTemplate(
+        str(out), pagesize=(page_w, page_h),
+        leftMargin=m_left, rightMargin=m_right, topMargin=m_top, bottomMargin=m_bottom,
+    )
+    pdf_doc.build(story)
+    return json.dumps({"hasil": str(out), "catatan": "pratinjau PDF ringan; layout kompleks (float/teks melingkar) tidak didukung"})
+
+
+def _pdf_ke_docx(path: Path, out: Path) -> str:
+    """Konversi PDF teks ke docx via pdf2docx (PyMuPDF)."""
+    from pdf2docx import Converter
+
+    cv = Converter(str(path))
+    cv.convert(str(out))
+    cv.close()
+    return json.dumps({"hasil": str(out), "catatan": "PDF hasil scan (gambar) tidak berisi teks yang bisa diubah"})
+
+
 def handle_documents(args: dict) -> str:
     path = Path(args["path"])
     op = args["op"]
@@ -382,8 +570,12 @@ def handle_documents(args: dict) -> str:
     out = Path(out_str) if out_str else path
 
     if path.suffix.lower() == ".pdf":
+        if op == "jadi_docx":
+            return _pdf_ke_docx(path, out)
         return _pdf_op(path, op, args, out)
     if path.suffix.lower() == ".docx":
+        if op == "jadi_pdf":
+            return _docx_ke_pdf(path, out)
         return _docx_op(path, op, args, out)
     raise ValueError(f"Format tidak didukung: {path.suffix}")
 
@@ -407,8 +599,9 @@ DOCS_TOOL = Tool(
         "'ubah_nomor_halaman' (mulai_dari opsional), "
         "'jelaskan_isi' (kembalikan teks dengan [indeks|alignment|bold] per "
         "paragraf — gunakan indeks/teks untuk operasi lain). "
-        "Operasi PDF (op): 'ubah_warna_teks' (warna_dari/warna_ke RGB 0..1), "
-        "'jelaskan_isi'. "
+        "Operasi PDF (op): 'jadi_docx' (konversi PDF teks → docx yang bisa diedit), "
+        "'ubah_warna_teks' (warna_dari/warna_ke RGB 0..1), 'jelaskan_isi'. "
+        "Operasi DOCX op 'jadi_pdf' mengubah docx → PDF. "
         "path wajib dari konteks file yang tersedia, jangan mengarang path."
     ),
     inputSchema={
@@ -426,6 +619,8 @@ DOCS_TOOL = Tool(
                     "ubah_nomor_halaman",
                     "ubah_warna_teks",
                     "jelaskan_isi",
+                    "jadi_pdf",
+                    "jadi_docx",
                 ],
             },
             "dari": {"type": "string", "description": "teks yang dicari/diganti"},
