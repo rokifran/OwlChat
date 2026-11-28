@@ -1,45 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Zap, Gauge, Sparkles } from 'lucide-react';
 import { useChat, EFFORTS, type Effort } from '../contexts/ChatContext';
 import './effortSelect.css';
 
-// Icon SVG inline (stroke, currentColor) — gaya flat Lucide, tanpa dependensi.
+// Icon effort dari lucide — satu sistem icon dengan seluruh aplikasi.
 function EffortIcon({ value, size = 15 }: { value: Effort; size?: number }) {
-  const common = {
-    width: size,
-    height: size,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 2,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-    'aria-hidden': true,
-  };
   switch (value) {
-    case 'low': // petir — cepat
-      return (
-        <svg {...common}>
-          <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
-        </svg>
-      );
-    case 'medium': // gauge — seimbang
-      return (
-        <svg {...common}>
-          <path d="m12 14 4-4" />
-          <path d="M3.34 19a10 10 0 1 1 17.32 0" />
-        </svg>
-      );
-    case 'high': // percikan — mendalam
-      return (
-        <svg {...common}>
-          <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z" />
-          <path d="M5 3v4" />
-          <path d="M19 17v4" />
-          <path d="M3 5h4" />
-          <path d="M17 19h4" />
-        </svg>
-      );
+    case 'low':
+      return <Zap size={size} aria-hidden="true" />;
+    case 'medium':
+      return <Gauge size={size} aria-hidden="true" />;
+    case 'high':
+      return <Sparkles size={size} aria-hidden="true" />;
   }
 }
 
