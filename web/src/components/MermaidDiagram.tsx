@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
-// Default style flowchart ala OwlChat: colorful pastel per shape + panah tegas.
-// Diterapkan otomatis bila kode belum punya classDef sendiri.
-const OWL_LINK_PALETTE = ['#1E88E5', '#8E24AA', '#00897B', '#FB8C00', '#D81B60', '#388E3C'];
-
+// Default style flowchart ala OwlChat: soft, satu warna per jenis shape,
+// panah netral tegas. Diterapkan otomatis bila kode belum punya classDef.
 function applyDefaultFlowchartStyle(code: string): string {
   const trimmed = code.trim();
   if (!/^(flowchart|graph)\b/m.test(trimmed)) return code;
@@ -13,57 +11,68 @@ function applyDefaultFlowchartStyle(code: string): string {
     owlStart: [] as string[],
     owlIo: [] as string[],
     owlDecision: [] as string[],
+    owlProcess: [] as string[],
   };
-  const processIds: string[] = [];
-  let edgeCount = 0;
 
   for (const line of trimmed.split('\n')) {
     if (/^\s*(classDef|class|linkStyle|subgraph)/.test(line)) continue;
-    // hitung edge (--> , -- teks --> , -.-> , ==> , ---) untuk pewarnaan panah
-    edgeCount += (line.match(/-{2,3}\s*(?:\|[^|]*\|\s*)?>|-{3}(?![\w-])|-\.->|=+>/g) ?? []).length;
-    // id + shape: ([..]) stadium, [/..\] atau [\../] parallelogram, {..} diamond, [..] rect
-    const re = /\b([A-Za-z0-9_]+)(\(\[|\[\/|\[\\|\{|\[)/g;
-    for (const m of line.matchAll(re)) {
-      const id = m[1]!;
-      if (
-        groups.owlStart.includes(id) || groups.owlIo.includes(id) ||
-        groups.owlDecision.includes(id) || processIds.includes(id)
-      ) continue;
-      const shape = m[2]!;
-      if (shape === '([') groups.owlStart!.push(id);
-      else if (shape === '[/' || shape === '[\\') groups.owlIo!.push(id);
-      else if (shape === '{') groups.owlDecision!.push(id);
-      else processIds.push(id);
+    // Char-walk: kenali id+shape, lalu LOMPATI isi label — sehingga teks
+    // seperti "Tukar A[j] dan A[j+1]" tidak salah terbaca sebagai node A.
+    const closeMap: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
+    let i = 0;
+    while (i <= line.length) {
+      const m = /^[A-Za-z0-9_]+/.exec(line.slice(i));
+      if (!m) {
+        i++;
+        continue;
+      }
+      const id = m[0];
+      const open = line[i + id.length];
+      const close = open ? closeMap[open] : undefined;
+      if (!open || !close) {
+        i += id.length;
+        continue;
+      }
+      // scan label seimbang
+      let depth = 1;
+      let j = i + id.length + 1;
+      let inner = '';
+      while (j < line.length && depth > 0) {
+        const c = line[j]!;
+        if (c === open) depth++;
+        else if (c === close) {
+          depth--;
+          if (depth === 0) break;
+        }
+        inner += c;
+        j++;
+      }
+      if (depth !== 0) {
+        i += id.length;
+        continue;
+      }
+      // klasifikasi shape
+      let group: keyof typeof groups | null = null;
+      if (open === '(' && inner.trimStart().startsWith('[')) group = 'owlStart';
+      else if (open === '[' && /^[\\/]/.test(inner.trimStart())) group = 'owlIo';
+      else if (open === '{') group = 'owlDecision';
+      else if (open === '[') group = 'owlProcess';
+      if (group && !groups[group]!.includes(id)) groups[group]!.push(id);
+      i = j + 1; // lompati seluruh label — jangan pindai isinya
     }
   }
-
-  // Proses di-cycle lewat 4 pastel biar colorful tapi tetap soft.
-  const processClasses = [
-    'classDef owlProcessA fill:#BBDEFB,stroke:#1E88E5,color:#0D47A1,stroke-width:2px',
-    'classDef owlProcessB fill:#E1BEE7,stroke:#8E24AA,color:#4A148C,stroke-width:2px',
-    'classDef owlProcessC fill:#B2DFDB,stroke:#00897B,color:#004D40,stroke-width:2px',
-    'classDef owlProcessD fill:#FFE0B2,stroke:#FB8C00,color:#E65100,stroke-width:2px',
-  ];
-  const classLines = processIds.map((id, i) => `class ${id} owlProcess${'ABCD'[i % 4]}`);
-  // Panah: tiap edge di-cycle warna soft; sisanya fallback abu tua tegas.
-  const linkLines = [
-    'linkStyle default stroke:#455A64,stroke-width:2.5px',
-    ...Array.from({ length: Math.min(edgeCount, 60) }, (_, i) =>
-      `linkStyle ${i} stroke:${OWL_LINK_PALETTE[i % OWL_LINK_PALETTE.length]},stroke-width:2.5px`
-    ),
-  ];
 
   return [
     trimmed, '',
     'classDef owlStart fill:#C8E6C9,stroke:#388E3C,color:#1B5E20,stroke-width:2px',
     'classDef owlIo fill:#FFECB3,stroke:#F9A825,color:#5D4037,stroke-width:2px',
+    'classDef owlProcess fill:#BBDEFB,stroke:#1E88E5,color:#0D47A1,stroke-width:2px',
     'classDef owlDecision fill:#F8BBD0,stroke:#D81B60,color:#880E4F,stroke-width:2px',
-    ...processClasses,
     ...(groups.owlStart.length ? [`class ${groups.owlStart.join(',')} owlStart`] : []),
     ...(groups.owlIo.length ? [`class ${groups.owlIo.join(',')} owlIo`] : []),
     ...(groups.owlDecision.length ? [`class ${groups.owlDecision.join(',')} owlDecision`] : []),
-    ...classLines,
-    ...linkLines,
+    ...(groups.owlProcess.length ? [`class ${groups.owlProcess.join(',')} owlProcess`] : []),
+    'linkStyle default stroke:#455A64,stroke-width:2.5px',
   ].join('\n');
 }
 

@@ -9,7 +9,7 @@ const files = new Hono();
 files.use('*', requireAuth);
 
 const MAX_SIZE = 25 * 1024 * 1024; // 25 MB
-const ALLOWED_EXT = new Set(['.pdf', '.docx', '.xlsx', '.md', '.txt']);
+const ALLOWED_EXT = new Set(['.pdf', '.docx', '.xlsx', '.md', '.txt', '.mmd', '.svg']);
 
 function fileDir(userId: number): string {
   const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
