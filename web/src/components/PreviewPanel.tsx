@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { docxToHtml, type DocPageStyle } from './docxRender';
 import PdfCanvas from './PdfCanvas';
+import Markdown from './Markdown';
 import './preview.css';
 
 export interface PreviewFile {
@@ -35,6 +36,7 @@ export default function PreviewPanel({
   const [zoom, setZoom] = useState(1);
   const [docStyle, setDocStyle] = useState<DocPageStyle | null>(null);
   const [pdfBuf, setPdfBuf] = useState<ArrayBuffer | null>(null);
+  const [mdText, setMdText] = useState<string | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -44,6 +46,7 @@ export default function PreviewPanel({
     setZoom(1);
     setDocStyle(null);
     setPdfBuf(null);
+    setMdText(null);
     if (!file) return;
     const ext = file.name.toLowerCase().split('.').pop() ?? '';
     if (ext === 'pdf') {
@@ -62,7 +65,13 @@ export default function PreviewPanel({
         .catch((e) => setError(String(e)));
     } else if (ext === 'xlsx') {
       toTable(file).then(setRows).catch((e) => setError(String(e)));
-    } else if (ext === 'md' || ext === 'txt') {
+    } else if (ext === 'md') {
+      // Markdown dirender (ala Obsidian), bukan teks mentah.
+      fetch(`/api/files/${file.id}/content`)
+        .then((r) => r.text())
+        .then((t) => setMdText(t))
+        .catch((e) => setError(String(e)));
+    } else if (ext === 'txt') {
       fetch(`/api/files/${file.id}/content`)
         .then((r) => r.text())
         .then((t) => setHtml(`<pre>${t.replace(/</g, '&lt;')}</pre>`))
@@ -189,7 +198,12 @@ export default function PreviewPanel({
             </table>
           </div>
         )}
-        {!error && html === null && rows === null && ext !== 'pdf' && (
+        {!error && mdText !== null && (
+          <div className="preview-md">
+            <Markdown text={mdText} />
+          </div>
+        )}
+        {!error && html === null && rows === null && mdText === null && ext !== 'pdf' && (
           <p className="preview-loading">Memuat…</p>
         )}
       </div>
