@@ -157,8 +157,10 @@ export default function MermaidDiagram({
             startOnLoad: false,
             securityLevel: 'strict',
             suppressErrorRendering: true, // jangan sisipkan div error mermaid ke DOM
-            // htmlLabels:false → teks jadi <text> SVG asli agar diagram
-            // tetap terbaca di viewer eksternal (Inkscape, Gwenview, dll).
+            // look classic + htmlLabels:false → label dirender sebagai
+            // <text> SVG asli (portabel ke Inkscape/Gwenview), bukan
+            // foreignObject HTML yang hanya terbaca di browser.
+            look: 'classic',
             htmlLabels: false,
             flowchart: { htmlLabels: false },
             theme: theme === 'dark' ? 'dark' : 'default',
