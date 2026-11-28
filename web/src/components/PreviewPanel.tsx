@@ -216,12 +216,16 @@ export default function PreviewPanel({
           </div>
         )}
         {!error && mdText !== null && (
-          <div className={ext === 'mmd' || ext === 'mermaid' ? 'preview-mmd' : 'preview-md'}>
-            {ext === 'mmd' || ext === 'mermaid' ? (
-              <MermaidDiagram code={mdText} />
-            ) : (
-              <Markdown text={mdText} />
-            )}
+          // Mermaid/MD: transform murni — svg responsif akan mengecil bila
+          // width container dikurangi, sehingga zoom harus via scale saja.
+          <div className="preview-scaler" style={{ transform: `scale(${zoom})` }}>
+            <div className={ext === 'mmd' || ext === 'mermaid' ? 'preview-mmd' : 'preview-md'}>
+              {ext === 'mmd' || ext === 'mermaid' ? (
+                <MermaidDiagram code={mdText} />
+              ) : (
+                <Markdown text={mdText} />
+              )}
+            </div>
           </div>
         )}
         {!error && ext === 'svg' && svgSrc !== null && (
