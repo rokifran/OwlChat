@@ -25,8 +25,9 @@ export default function Sidebar({
         {themeButton}
       </div>
       <button className="sidebar-new" onClick={newChat}>
-        + Chat baru
+        <span aria-hidden="true">✏️</span> Chat baru
       </button>
+      <p className="sidebar-label">Riwayat</p>
       <nav className="sidebar-list" aria-label="Riwayat chat">
         {page === 'chat' ? (
           <>

@@ -4,7 +4,7 @@ import './preview.css';
 export interface PreviewFile {
   id: number;
   name: string;
-  mime: string;
+  mime?: string;
 }
 
 async function toHtml(file: PreviewFile): Promise<string> {

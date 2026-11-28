@@ -16,6 +16,7 @@ export interface ChatMessage {
   model: string | null;
   usage: { prompt_tokens?: number; completion_tokens?: number } | null;
   toolCalls?: { tool: string; summary: string; sources?: { no: number; url: string; judul: string }[] }[] | null;
+  files?: { id: number; name: string; mime?: string }[];
   createdAt: string;
 }
 
@@ -162,7 +163,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         content,
         model: null,
         usage: null,
-        createdAt: new Date().toISOString(),
+        files: pendingFiles.map((f) => ({ id: f.id, name: f.name })),        createdAt: new Date().toISOString(),
       };
       setMessages((m) => [...m, localUser]);
       setStream({ streaming: true, streamContent: '', streamModel: null });

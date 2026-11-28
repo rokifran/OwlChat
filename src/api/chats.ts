@@ -21,7 +21,14 @@ interface MessageRow {
   model: string | null;
   usage_json: string | null;
   tool_calls_json: string | null;
+  file_ids: string | null;
   created_at: string;
+}
+
+interface ChatRow {
+  id: number;
+  user_id: number;
+  title: string;
 }
 
 function ownChat(chatId: number, userId: number): ChatRow | undefined {
@@ -56,6 +63,16 @@ chats.get('/:id', (c) => {
   const messages = db
     .prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY id')
     .all(chat.id) as MessageRow[];
+  // Peta file milik user (file_ids disimpan sebagai JSON array id).
+  const fileMap = new Map(
+    (
+      db.prepare('SELECT id, name, mime FROM files WHERE user_id = ?').all(chat.user_id) as {
+        id: number;
+        name: string;
+        mime: string;
+      }[]
+    ).map((f) => [f.id, f])
+  );
   return c.json({
     chat,
     messages: messages.map((m) => ({
@@ -65,6 +82,13 @@ chats.get('/:id', (c) => {
       model: m.model,
       usage: m.usage_json ? JSON.parse(m.usage_json) : null,
       toolCalls: m.tool_calls_json ? JSON.parse(m.tool_calls_json) : null,
+      files: m.file_ids
+        ? (JSON.parse(m.file_ids) as number[])
+            .map((id) => ({ id, name: fileMap.get(id)?.name, mime: fileMap.get(id)?.mime }))
+            .filter((f): f is { id: number; name: string; mime: string } =>
+              Boolean(f.name && f.mime)
+            )
+        : [],
       createdAt: m.created_at,
     })),
   });

@@ -41,7 +41,14 @@
 }
 
 .app-sidebar-desktop {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.app-sidebar-desktop .sidebar {
+  flex: 1;
+  height: 100%;
 }
 
 @media (max-width: 767px) {
