@@ -138,11 +138,17 @@ function registerToolFiles(
 chat.post('/stream', async (c) => {
   const user = c.get('user');
   const body = await c.req
-    .json<{ chatId?: number; model?: string; content?: string; fileIds?: number[] }>()
+    .json<{ chatId?: number; model?: string; content?: string; fileIds?: number[]; effort?: string }>()
     .catch(() => null);
   if (!body?.chatId || !body?.content?.trim()) {
     return c.json({ error: 'chatId dan content wajib' }, 400);
   }
+  // Effort reasoning (ala Claude/Gemini): dikirim sebagai reasoning_effort.
+  const EFFORTS = ['low', 'medium', 'high'] as const;
+  type Effort = (typeof EFFORTS)[number];
+  const effort: Effort | null = (EFFORTS as readonly string[]).includes(body.effort ?? '')
+    ? (body!.effort as Effort)
+    : null;
   const row = db
     .prepare('SELECT * FROM chats WHERE id = ? AND user_id = ?')
     .get(body.chatId, user.id) as ChatRow | undefined;
@@ -262,6 +268,8 @@ chat.post('/stream', async (c) => {
     const createdPaths: string[] = [];
     let full = '';
     let thinkingText = '';
+    // Provider tanpa dukungan reasoning_effort menolak body → coba ulang tanpa.
+    let effortActive = effort;
 
     for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
       const upstream = await fetch(`${config.routerBaseUrl}/chat/completions`, {
@@ -274,10 +282,19 @@ chat.post('/stream', async (c) => {
           model,
           messages,
           ...(tools.length > 0 ? { tools } : {}),
+          ...(effortActive ? { reasoning_effort: effortActive } : {}),
           stream: true,
           stream_options: { include_usage: true },
         }),
       });
+
+      if (!upstream.ok && effortActive && iteration === 0 && upstream.status === 400) {
+        // Kemungkinan besar reasoning_effort tidak didukung model ini.
+        effortActive = null;
+        console.warn('reasoning_effort ditolak provider — lanjut tanpa effort');
+        iteration--; // ulang iterasi yang sama tanpa effort
+        continue;
+      }
 
       if (!upstream.ok || !upstream.body) {
         const detail = await upstream.text().catch(() => '');

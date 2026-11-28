@@ -54,6 +54,10 @@
   color: var(--text-primary);
 }
 
+.chat-effort {
+  max-width: 200px;
+}
+
 /* ---- Banner kuota ---- */
 .chat-banner {
   display: flex;

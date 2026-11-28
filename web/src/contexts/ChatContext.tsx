@@ -34,6 +34,13 @@ interface StreamState {
   steps: ToolStep[];
 }
 
+export type Effort = 'low' | 'medium' | 'high';
+export const EFFORTS: { value: Effort; label: string }[] = [
+  { value: 'low', label: 'Cepat (low)' },
+  { value: 'medium', label: 'Seimbang (medium)' },
+  { value: 'high', label: 'Mendalam (high)' },
+];
+
 interface ChatState {
   chats: ChatSummary[];
   activeChatId: number | null;
@@ -43,6 +50,8 @@ interface ChatState {
   models: string[];
   model: string;
   setModel: (m: string) => void;
+  effort: Effort;
+  setEffort: (e: Effort) => void;
   quotaWarning: string | null;
   quotaBlocked: string | null;
   dismissQuotaWarning: () => void;
@@ -77,6 +86,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   );
   const [models, setModels] = useState<string[]>([]);
   const [model, setModelState] = useState(() => localStorage.getItem('owlchat_model') ?? '');
+  const [effort, setEffortState] = useState<Effort>(() => {
+    const v = localStorage.getItem('owlchat_effort');
+    return v === 'low' || v === 'high' ? v : 'medium';
+  });
+  const setEffort = useCallback((e: Effort) => {
+    setEffortState(e);
+    localStorage.setItem('owlchat_effort', e);
+  }, []);
   const [quotaWarning, setQuotaWarning] = useState<string | null>(null);
   const [quotaBlocked, setQuotaBlocked] = useState<string | null>(null);
   const [pendingFiles, setPendingFiles] = useState<PreviewFile[]>([]);
@@ -185,6 +202,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({
             chatId,
             model: model || undefined,
+            effort,
             content,
             fileIds: pendingFiles.map((f) => f.id),
           }),
@@ -280,7 +298,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [activeChatId, model, pendingFiles, refreshChats, stream.streaming]
+    [activeChatId, model, effort, pendingFiles, refreshChats, stream.streaming]
   );
 
   return (
@@ -294,6 +312,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         models,
         model,
         setModel,
+        effort,
+        setEffort,
         quotaWarning,
         quotaBlocked,
         dismissQuotaWarning: () => setQuotaWarning(null),
