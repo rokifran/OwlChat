@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import CodeBlock from './CodeBlock';
 import MermaidDiagram from './MermaidDiagram';
 
 // Markdown ringan: heading, list, code block/inline, bold, italic, link,
@@ -110,11 +111,7 @@ export default function Markdown({ text }: { text: string }) {
           // Diagram dirender langsung (mermaid.js), bukan sebagai kode.
           blocks.push(<MermaidDiagram key={key} code={body} />);
         } else {
-          blocks.push(
-            <pre key={key} className="md-pre">
-              <code>{body}</code>
-            </pre>
-          );
+          blocks.push(<CodeBlock key={key} code={body} lang={lang} />);
         }
         code = null;
         codeLang = '';
@@ -173,11 +170,7 @@ export default function Markdown({ text }: { text: string }) {
     if (codeLang === 'mermaid') {
       blocks.push(<MermaidDiagram key="end-code" code={codeLines.join('\n')} />);
     } else {
-      blocks.push(
-        <pre key="end-code" className="md-pre">
-          <code>{codeLines.join('\n')}</code>
-        </pre>
-      );
+      blocks.push(<CodeBlock key="end-code" code={codeLines.join('\n')} lang={codeLang} />);
     }
   }
   return <>{blocks}</>;

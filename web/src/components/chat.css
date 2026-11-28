@@ -213,6 +213,59 @@
   margin: 0 0 var(--space-3);
 }
 
+/* Blok kode dengan header (label bahasa + tombol salin). */
+.md-codeblock {
+  margin: 0 0 var(--space-3);
+}
+
+.md-codeblock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  background: var(--bg-code);
+  border: 1px solid var(--border-color);
+  border-bottom: none;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  padding: var(--space-1) var(--space-3);
+}
+
+.md-codeblock-lang {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  text-transform: lowercase;
+}
+
+.md-codeblock-copy {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  padding: 2px var(--space-2);
+  cursor: pointer;
+}
+
+.md-codeblock-copy:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.md-codeblock-copy[title='Tersalin'] {
+  color: var(--accent);
+}
+
+/* Pre di dalam blok ber-header: sambung tanpa radius & border atas. */
+.md-pre-flat {
+  margin: 0;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  border-top: none;
+}
+
 .md-pre code {
   font-family: var(--font-mono);
   font-size: var(--fs-sm);
