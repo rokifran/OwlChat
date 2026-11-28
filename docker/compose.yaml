@@ -1,0 +1,21 @@
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: owlchat
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3100:3000"   # tunnel Cloudflare mengarah ke 127.0.0.1:3100
+    volumes:
+      - ./data:/app/data         # SQLite + uploads + user-data (backup folder ini)
+    environment:
+      - PORT=3000
+      - DATA_DIR=/app/data
+      - AUTH_SECRET=${AUTH_SECRET:?wajib diisi di .env}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?wajib diisi di .env}
+      - ROUTER_BASE_URL=${ROUTER_BASE_URL:-https://router-lxc.rokifran.me/v1}
+      - ROUTER_API_KEY=${ROUTER_API_KEY:?wajib diisi di .env}
+      - DEFAULT_MODEL=${DEFAULT_MODEL:-kerja-utama}
+      - SEARXNG_URL=${SEARXNG_URL:-https://search.rokifran.me}
