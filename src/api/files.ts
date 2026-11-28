@@ -2,8 +2,10 @@
 import { Hono } from 'hono';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import db from '../lib/db.js';
 import { requireAuth } from './middleware.js';
+import { PYTHON_BIN } from '../lib/mcp.js';
 
 const files = new Hono();
 files.use('*', requireAuth);
@@ -108,6 +110,83 @@ files.post('/resolve', async (c) => {
     rows.push({ ...row, absPath: path.join(base, 'files', row.path) });
   }
   return c.json({ files: rows });
+});
+
+// Konversi file: docx→pdf / pdf→docx. Hasil terdaftar sebagai file milik user.
+files.post('/:id/convert', async (c) => {
+  const user = c.get('user');
+  const id = Number(c.req.param('id'));
+  const to = c.req.query('to') === 'docx' ? 'docx' : 'pdf';
+  const row = db
+    .prepare('SELECT * FROM files WHERE id = ? AND user_id = ?')
+    .get(id, user.id) as { id: number; name: string; path: string } | undefined;
+  if (!row) return c.json({ error: 'Tidak ditemukan' }, 404);
+  const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
+  const src = path.join(base, 'files', row.path);
+  const srcExt = path.extname(row.name).toLowerCase();
+  if (to === 'pdf' && srcExt !== '.docx') {
+    return c.json({ error: 'Konversi ke PDF hanya untuk file .docx' }, 415);
+  }
+  if (to === 'docx' && srcExt !== '.pdf') {
+    return c.json({ error: 'Konversi ke DOCX hanya untuk file .pdf' }, 415);
+  }
+
+  const userDir = path.join(base, 'files', String(user.id));
+  const dstName = `${path.basename(row.name, srcExt)}.${to}`;
+  const dst = path.join(userDir, dstName);
+
+  const pythonBin = PYTHON_BIN;
+  const cli = path.resolve(process.cwd(), 'python', 'convert_cli.py');
+  const r = await new Promise<{ code: number; stdout: string }>((resolve) => {
+    const child = spawn(pythonBin, [cli, src, dst, to], { cwd: process.cwd() });
+    let stdout = '';
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve({ code: 124, stdout: '{"error":"konversi timeout (60s)"}' });
+    }, 60_000);
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stdout += d));
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code: code ?? 1, stdout });
+    });
+  });
+
+  if (r.code !== 0 || !fs.existsSync(dst)) {
+    let detail = r.stdout.slice(0, 300);
+    try {
+      detail = (JSON.parse(r.stdout.split('\n').filter(Boolean).pop() ?? '{}') as { error?: string }).error ?? detail;
+    } catch {
+      // biarkan stdout mentah
+    }
+    return c.json({ error: `Konversi gagal: ${detail}` }, 500);
+  }
+
+  const MIME: Record<string, string> = {
+    '.pdf': 'application/pdf',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  };
+  const result = db
+    .prepare('INSERT INTO files (user_id, name, mime, size, path) VALUES (?, ?, ?, ?, ?)')
+    .run(
+      user.id,
+      dstName,
+      MIME[`.${to}`],
+      fs.statSync(dst).size,
+      path.relative(path.join(base, 'files'), dst)
+    );
+  return c.json(
+    {
+      file: {
+        id: Number(result.lastInsertRowid),
+        name: dstName,
+        mime: MIME[`.${to}`],
+        size: fs.statSync(dst).size,
+        createdAt: new Date().toISOString(),
+      },
+    },
+    201
+  );
 });
 
 export default files;

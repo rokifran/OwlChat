@@ -111,6 +111,82 @@ export default function PreviewPanel({
   }, [file, ext, html, docStyle]);
 
   const isDoc = ext === 'docx' || ext === 'pdf';
+  const isDiagram = ext === 'mmd' || ext === 'mermaid';
+  const [svgEl, setSvgEl] = useState<SVGSVGElement | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  function triggerDownload(blob: Blob, name: string): void {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  function svgMarkup(): string | null {
+    if (!svgEl) return null;
+    const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    const vb = svgEl.viewBox.baseVal;
+    const w = vb.width || svgEl.clientWidth || 800;
+    const h = vb.height || svgEl.clientHeight || 600;
+    clone.setAttribute('width', String(w));
+    clone.setAttribute('height', String(h));
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    return new XMLSerializer().serializeToString(clone);
+  }
+
+  async function downloadSvg(): Promise<void> {
+    const xml = svgMarkup();
+    if (!xml || !file) return;
+    triggerDownload(
+      new Blob([xml], { type: 'image/svg+xml' }),
+      file.name.replace(/\.\w+$/, '') + '.svg'
+    );
+  }
+
+  async function downloadPng(): Promise<void> {
+    const xml = svgMarkup();
+    if (!xml || !file) return;
+    const url = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(xml)))}`;
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error('gagal memuat SVG'));
+      img.src = url;
+    });
+    const scale = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width * scale;
+    canvas.height = img.height * scale;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/png')
+    );
+    if (blob) triggerDownload(blob, file.name.replace(/\.\w+$/, '') + '.png');
+  }
+
+  async function convertAndDownload(to: 'pdf' | 'docx'): Promise<void> {
+    if (!file) return;
+    setBusy(`Mengonversi ke ${to.toUpperCase()}…`);
+    try {
+      const r = await fetch(`/api/files/${file.id}/convert?to=${to}`, { method: 'POST' });
+      const d = (await r.json()) as { file?: PreviewFile; error?: string };
+      if (!r.ok || !d.file) throw new Error(d.error ?? 'Konversi gagal');
+      // unduh hasil konversi
+      const a = document.createElement('a');
+      a.href = `/api/files/${d.file.id}/download`;
+      a.download = d.file.name;
+      a.click();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   if (!file) return null;
 
@@ -155,6 +231,46 @@ export default function PreviewPanel({
           >
             Unduh
           </a>
+          {ext === 'docx' && (
+            <button
+              className="preview-btn"
+              disabled={Boolean(busy)}
+              title="Konversi ke PDF lalu unduh"
+              onClick={() => void convertAndDownload('pdf')}
+            >
+              {busy === 'Mengonversi ke PDF…' ? '…' : 'PDF'}
+            </button>
+          )}
+          {ext === 'pdf' && (
+            <button
+              className="preview-btn"
+              disabled={Boolean(busy)}
+              title="Konversi ke DOCX lalu unduh"
+              onClick={() => void convertAndDownload('docx')}
+            >
+              {busy === 'Mengonversi ke DOCX…' ? '…' : 'DOCX'}
+            </button>
+          )}
+          {isDiagram && (
+            <>
+              <button
+                className="preview-btn"
+                disabled={!svgEl}
+                title="Unduh sebagai PNG"
+                onClick={() => void downloadPng()}
+              >
+                PNG
+              </button>
+              <button
+                className="preview-btn"
+                disabled={!svgEl}
+                title="Unduh sebagai SVG"
+                onClick={() => void downloadSvg()}
+              >
+                SVG
+              </button>
+            </>
+          )}
           <button className="preview-btn" aria-label="Tutup pratinjau" onClick={onClose}>
             ×
           </button>
@@ -219,9 +335,9 @@ export default function PreviewPanel({
           // Mermaid/MD: transform murni — svg responsif akan mengecil bila
           // width container dikurangi, sehingga zoom harus via scale saja.
           <div className="preview-scaler" style={{ transform: `scale(${zoom})` }}>
-            <div className={ext === 'mmd' || ext === 'mermaid' ? 'preview-mmd' : 'preview-md'}>
-              {ext === 'mmd' || ext === 'mermaid' ? (
-                <MermaidDiagram code={mdText} />
+            <div className={isDiagram ? 'preview-mmd' : 'preview-md'}>
+              {isDiagram ? (
+                <MermaidDiagram code={mdText} onSvg={setSvgEl} />
               ) : (
                 <Markdown text={mdText} />
               )}

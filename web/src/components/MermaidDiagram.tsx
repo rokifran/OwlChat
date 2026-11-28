@@ -128,10 +128,20 @@ export function sanitizeMermaid(code: string): string {
 // Gagal parse → tampilkan kode mentah dengan pesan error.
 let seq = 0;
 
-export default function MermaidDiagram({ code, className }: { code: string; className?: string }) {
+export default function MermaidDiagram({
+  code,
+  className,
+  onSvg,
+}: {
+  code: string;
+  className?: string;
+  onSvg?: (svg: SVGSVGElement) => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const theme = useThemeSafe();
+  const onSvgRef = useRef(onSvg);
+  onSvgRef.current = onSvg;
 
   useEffect(() => {
     let cancelled = false;
@@ -151,7 +161,11 @@ export default function MermaidDiagram({ code, className }: { code: string; clas
           });
           const { svg } = await mermaid.render(id, attempts[attempt]!.trim());
           if (cancelled) return;
-          if (ref.current) ref.current.innerHTML = svg;
+          if (ref.current) {
+            ref.current.innerHTML = svg;
+            const el = ref.current.querySelector('svg');
+            if (el) onSvgRef.current?.(el as SVGSVGElement);
+          }
           setError(null);
           return;
         } catch (e) {
