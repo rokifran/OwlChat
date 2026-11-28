@@ -47,6 +47,70 @@ interface UpstreamChunk {
 
 const MAX_ITERATIONS = 6;
 
+// Daftarkan file hasil tool agar bisa dipratinjau/diunduh. Idempoten — aman
+// dipanggil per-panggilan tool. Path relatif (cwd server) diadopsi: dipindah
+// ke folder user agar isolasi & akses tetap benar.
+function registerToolFiles(
+  userId: number,
+  paths: string[]
+): { id: number; name: string }[] {
+  const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
+  const userDir = path.join(base, 'files', String(userId));
+  const MIME: Record<string, string> = {
+    '.pdf': 'application/pdf',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.md': 'text/markdown',
+    '.txt': 'text/plain',
+    '.svg': 'image/svg+xml',
+    '.mmd': 'text/x-mermaid',
+    '.mermaid': 'text/x-mermaid',
+    '.d2': 'text/x-d2',
+  };
+  const known = new Set(
+    (
+      db.prepare('SELECT path FROM files WHERE user_id = ?').all(userId) as { path: string }[]
+    ).map((r) => path.resolve(userDir, r.path))
+  );
+  const out: { id: number; name: string }[] = [];
+  for (const p of paths) {
+    let abs = path.resolve(p);
+    if (!abs.startsWith(userDir)) {
+      fs.mkdirSync(userDir, { recursive: true });
+      let dest = path.join(userDir, path.basename(abs));
+      if (fs.existsSync(dest)) {
+        const { name, ext } = path.parse(dest);
+        dest = path.join(userDir, `${name}-${Date.now()}${ext}`);
+      }
+      if (fs.existsSync(abs)) {
+        try {
+          fs.renameSync(abs, dest); // same mount: cepat
+        } catch {
+          // beda mount (mis. /mnt vs /tmp): copy + hapus
+          fs.copyFileSync(abs, dest);
+          fs.unlinkSync(abs);
+        }
+        abs = dest;
+      } else if (fs.existsSync(dest)) {
+        abs = dest; // sudah berada di folder user
+      } else {
+        continue; // path hasil karangan LLM — tidak ada file
+      }
+    }
+    if (!fs.existsSync(abs) || known.has(path.resolve(abs))) continue;
+    const rel = path.relative(path.join(base, 'files'), abs);
+    const name = path.basename(abs);
+    const mime = MIME[path.extname(abs).toLowerCase()] ?? 'application/octet-stream';
+    const size = fs.statSync(abs).size;
+    const r = db
+      .prepare('INSERT INTO files (user_id, name, mime, size, path) VALUES (?, ?, ?, ?, ?)')
+      .run(userId, name, mime, size, rel);
+    known.add(path.resolve(abs));
+    out.push({ id: Number(r.lastInsertRowid), name });
+  }
+  return out;
+}
+
 chat.post('/stream', async (c) => {
   const user = c.get('user');
   const body = await c.req
@@ -139,7 +203,7 @@ chat.post('/stream', async (c) => {
     'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user.',
     'Untuk file (PDF/DOCX/XLSX), gunakan tool modifikasi_dokumen/spreadsheet — path sudah tersedia di bawah, jangan mengarang path lain.',
     'Hasil file yang kamu buat harus disimpan dengan ekstensi yang sama seperti asalnya, di folder yang sama.',
-    'Untuk DIAGRAM/FLOWCHART: gunakan tool buat_diagram (kode mermaid, tanpa fence) untuk menyimpan file .mmd, DAN sertakan kode mermaid dalam code block ```mermaid pada jawabanmu — keduanya otomatis dirender sebagai gambar di aplikasi, jangan hanya menulis ASCII art.',
+    'Untuk DIAGRAM/FLOWCHART gunakan tool buat_diagram — JANGAN menulis ASCII art dan JANGAN hanya menempel kode tanpa tool. Engine: op \'d2\' (PILIH INI secara default bila user meminta file diagram, kustomisasi warna/shape/layout — hasil SVG tersimpan otomatis) atau op \'simpan\' + code block ```mermaid``` di jawaban bila diagram cukup standar dan tanpa file. Sertakan [[file:<nama>]] untuk file yang dihasilkan.',
   ];
   if (chatFiles.length > 0) {
     systemParts.push(
@@ -169,6 +233,7 @@ chat.post('/stream', async (c) => {
     };
     let actualModel = model;
     const toolTrace: { tool: string; summary: string; sources?: { no: number; url: string; judul: string }[] }[] = [];
+    const createdFiles: { id: number; name: string }[] = [];
     const createdPaths: string[] = [];
     let full = '';
 
@@ -288,12 +353,12 @@ chat.post('/stream', async (c) => {
           const absMatch = result.match(/"hasil[^"]*":\s*"([^"]+)"/);
           if (absMatch?.[1]) {
             toolTrace.push({ tool: call.function.name, summary: `→ ${absMatch[1]}` });
-            createdPaths.push(absMatch[1]);
-            // File tambahan (mis. sumber .d2 dari hasil SVG) ikut terdaftar.
             for (const m2 of result.matchAll(/"hasil[^"]*":\s*"([^"]+)"/g)) {
-              const extra = m2[1];
-              if (extra && extra !== absMatch[1]) createdPaths.push(extra);
+              if (m2[1]) createdPaths.push(m2[1]);
             }
+            // Registrasi per-panggilan: file tidak hilang walau stream terputus.
+            createdFiles.push(...registerToolFiles(user.id, createdPaths));
+            createdPaths.length = 0;
           } else if (routing?.name === 'pencarian_web') {
             // Simpan sumber untuk sitasi [n] yang bisa diklik.
             try {
@@ -341,45 +406,13 @@ chat.post('/stream', async (c) => {
         toolTrace.length ? JSON.stringify(toolTrace) : null
       );
 
-    // Daftarkan file hasil tool (di dalam folder user) agar bisa dipratinjau/diunduh.
-    const createdFiles: { id: number; name: string }[] = [];
-    if (createdPaths.length > 0) {
-      const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
-      const userDir = path.join(base, 'files', String(user.id));
-      const MIME: Record<string, string> = {
-        '.pdf': 'application/pdf',
-        '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        '.md': 'text/markdown',
-        '.txt': 'text/plain',
-      };
-      const known = new Set(
-        (
-          db.prepare('SELECT path FROM files WHERE user_id = ?').all(user.id) as { path: string }[]
-        ).map((r) => path.resolve(userDir, r.path))
+    // Tautkan file hasil tool ke pesan assistant (registrasi per-panggilan
+    // sudah dilakukan di registerToolFiles).
+    if (createdFiles.length > 0) {
+      db.prepare('UPDATE messages SET file_ids = ? WHERE id = ?').run(
+        JSON.stringify(createdFiles.map((f) => f.id)),
+        Number(lastId.lastInsertRowid)
       );
-      const createdFileIds: number[] = [];
-      for (const p of createdPaths) {
-        if (!path.resolve(p).startsWith(userDir)) continue; // di luar folder user → abaikan
-        if (!fs.existsSync(p)) continue;
-        if (known.has(path.resolve(p))) continue; // sudah terdaftar
-        const rel = path.relative(path.join(base, 'files'), p);
-        const name = path.basename(p);
-        const mime = MIME[path.extname(p).toLowerCase()] ?? 'application/octet-stream';
-        const size = fs.statSync(p).size;
-        const r = db
-          .prepare('INSERT INTO files (user_id, name, mime, size, path) VALUES (?, ?, ?, ?, ?)')
-          .run(user.id, name, mime, size, rel);
-        known.add(path.resolve(p));
-        createdFileIds.push(Number(r.lastInsertRowid));
-        createdFiles.push({ id: Number(r.lastInsertRowid), name });
-      }
-      if (createdFileIds.length > 0) {
-        db.prepare('UPDATE messages SET file_ids = ? WHERE id = ?').run(
-          JSON.stringify(createdFileIds),
-          Number(lastId.lastInsertRowid)
-        );
-      }
     }
 
     await s.writeSSE({

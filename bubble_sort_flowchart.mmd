@@ -1,0 +1,17 @@
+flowchart TD
+    A([Mulai]) --> B[/Input array A dengan n elemen/]
+    B --> C["i = 0"]
+    C --> D{"i < n - 1 ?"}
+    D -- Tidak --> M[/Output array A terurut/]
+    M --> N([Selesai])
+    D -- Ya --> E["swap = false<br>j = 0"]
+    E --> F{"j < n - i - 1 ?"}
+    F -- Tidak --> L{"swap == true ?"}
+    F -- Ya --> G{"A[j] > A[j+1] ?"}
+    G -- Ya --> H["Tukar A[j] ↔ A[j+1]<br>swap = true"]
+    H --> I["j = j + 1"]
+    G -- Tidak --> I
+    I --> F
+    L -- Ya --> K["i = i + 1"]
+    K --> C
+    L -- Tidak --> M

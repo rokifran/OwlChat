@@ -16,6 +16,10 @@ import { models, usage } from './api/models.js';
 
 migrate();
 
+// Jangan biarkan error async (mis. klien memutus stream SSE) mematikan server.
+process.on('unhandledRejection', (err) => console.error('[unhandledRejection]', err));
+process.on('uncaughtException', (err) => console.error('[uncaughtException]', err));
+
 // Seed admin dari env (hanya jika belum ada).
 {
   const admin = db.prepare('SELECT id FROM users WHERE is_admin = 1').get() as
