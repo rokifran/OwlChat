@@ -50,6 +50,7 @@ export default function PreviewPanel({
     setPdfBuf(null);
     setMdText(null);
     setSvgSrc(null);
+    setMenuOpen(false);
     if (!file) return;
     const ext = file.name.toLowerCase().split('.').pop() ?? '';
     if (ext === 'pdf') {
@@ -114,6 +115,7 @@ export default function PreviewPanel({
   const isDiagram = ext === 'mmd' || ext === 'mermaid';
   const [svgEl, setSvgEl] = useState<SVGSVGElement | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   function triggerDownload(blob: Blob, name: string): void {
     const url = URL.createObjectURL(blob);
@@ -377,53 +379,57 @@ export default function PreviewPanel({
               </button>
             </div>
           )}
-          <a
-            className="preview-btn"
-            href={`/api/files/${file.id}/download`}
-            download={file.name}
-          >
-            Unduh
-          </a>
-          {ext === 'docx' && (
+          <div className="preview-download">
             <button
               className="preview-btn"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
               disabled={Boolean(busy)}
-              title="Konversi ke PDF lalu unduh"
-              onClick={() => void convertAndDownload('pdf')}
+              title={busy ?? 'Pilih format unduhan'}
+              onClick={() => setMenuOpen((o) => !o)}
             >
-              {busy === 'Mengonversi ke PDF…' ? '…' : 'PDF'}
+              {busy ?? 'Unduh ▾'}
             </button>
-          )}
-          {ext === 'pdf' && (
-            <button
-              className="preview-btn"
-              disabled={Boolean(busy)}
-              title="Konversi ke DOCX lalu unduh"
-              onClick={() => void convertAndDownload('docx')}
-            >
-              {busy === 'Mengonversi ke DOCX…' ? '…' : 'DOCX'}
-            </button>
-          )}
-          {isDiagram && (
-            <>
-              <button
-                className="preview-btn"
-                disabled={!svgEl}
-                title="Unduh sebagai PNG"
-                onClick={() => void downloadPng()}
-              >
-                PNG
-              </button>
-              <button
-                className="preview-btn"
-                disabled={!svgEl}
-                title="Unduh sebagai SVG"
-                onClick={() => void downloadSvg()}
-              >
-                SVG
-              </button>
-            </>
-          )}
+            {menuOpen && (
+              <div className="preview-menu" role="menu">
+                {isDiagram && (
+                  <>
+                    <button role="menuitem" disabled={!svgEl} onClick={() => { setMenuOpen(false); void downloadPng(); }}>
+                      🖼️ PNG (gambar)
+                    </button>
+                    <button role="menuitem" disabled={!svgEl} onClick={() => { setMenuOpen(false); void downloadSvg(); }}>
+                      📐 SVG (vektor)
+                    </button>
+                  </>
+                )}
+                {ext === 'docx' && (
+                  <>
+                    <a role="menuitem" href={`/api/files/${file.id}/download`} download={file.name} onClick={() => setMenuOpen(false)}>
+                      📄 DOCX (file asli)
+                    </a>
+                    <button role="menuitem" onClick={() => { setMenuOpen(false); void convertAndDownload('pdf'); }}>
+                      📕 PDF (konversi)
+                    </button>
+                  </>
+                )}
+                {ext === 'pdf' && (
+                  <>
+                    <a role="menuitem" href={`/api/files/${file.id}/download`} download={file.name} onClick={() => setMenuOpen(false)}>
+                      📕 PDF (file asli)
+                    </a>
+                    <button role="menuitem" onClick={() => { setMenuOpen(false); void convertAndDownload('docx'); }}>
+                      📄 DOCX (konversi)
+                    </button>
+                  </>
+                )}
+                {!isDiagram && ext !== 'docx' && ext !== 'pdf' && (
+                  <a role="menuitem" href={`/api/files/${file.id}/download`} download={file.name} onClick={() => setMenuOpen(false)}>
+                    📄 {file.name}
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
           <button className="preview-btn" aria-label="Tutup pratinjau" onClick={onClose}>
             ×
           </button>
