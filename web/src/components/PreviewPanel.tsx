@@ -38,6 +38,7 @@ export default function PreviewPanel({
   const [docStyle, setDocStyle] = useState<DocPageStyle | null>(null);
   const [pdfBuf, setPdfBuf] = useState<ArrayBuffer | null>(null);
   const [mdText, setMdText] = useState<string | null>(null);
+  const [svgSrc, setSvgSrc] = useState<string | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,6 +49,7 @@ export default function PreviewPanel({
     setDocStyle(null);
     setPdfBuf(null);
     setMdText(null);
+    setSvgSrc(null);
     if (!file) return;
     const ext = file.name.toLowerCase().split('.').pop() ?? '';
     if (ext === 'pdf') {
@@ -77,6 +79,14 @@ export default function PreviewPanel({
       fetch(`/api/files/${file.id}/content`)
         .then((r) => r.text())
         .then((t) => setMdText(t))
+        .catch((e) => setError(String(e)));
+    } else if (ext === 'svg') {
+      // SVG (hasil D2) → data URI; <img> menskalakan viewBox dengan benar.
+      fetch(`/api/files/${file.id}/content`)
+        .then((r) => r.text())
+        .then((t) => {
+          setSvgSrc(`data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(t)))}`);
+        })
         .catch((e) => setError(String(e)));
     } else if (ext === 'txt') {
       fetch(`/api/files/${file.id}/content`)
@@ -214,7 +224,12 @@ export default function PreviewPanel({
             )}
           </div>
         )}
-        {!error && html === null && rows === null && mdText === null && ext !== 'pdf' && (
+        {!error && ext === 'svg' && svgSrc !== null && (
+          <div className="preview-scaler" style={{ transform: `scale(${zoom})`, width: `${100 / zoom}%` }}>
+            <img className="preview-svg" src={svgSrc} alt={file.name} />
+          </div>
+        )}
+        {!error && html === null && rows === null && mdText === null && svgSrc === null && ext !== 'pdf' && (
           <p className="preview-loading">Memuat…</p>
         )}
       </div>

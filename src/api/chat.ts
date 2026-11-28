@@ -285,10 +285,15 @@ chat.post('/stream', async (c) => {
           } else {
             result = await callUserTool(user.id, routing.source, routing.name, args);
           }
-          const absMatch = result.match(/"hasil":\s*"([^"]+)"/);
+          const absMatch = result.match(/"hasil[^"]*":\s*"([^"]+)"/);
           if (absMatch?.[1]) {
             toolTrace.push({ tool: call.function.name, summary: `→ ${absMatch[1]}` });
             createdPaths.push(absMatch[1]);
+            // File tambahan (mis. sumber .d2 dari hasil SVG) ikut terdaftar.
+            for (const m2 of result.matchAll(/"hasil[^"]*":\s*"([^"]+)"/g)) {
+              const extra = m2[1];
+              if (extra && extra !== absMatch[1]) createdPaths.push(extra);
+            }
           } else if (routing?.name === 'pencarian_web') {
             // Simpan sumber untuk sitasi [n] yang bisa diklik.
             try {

@@ -380,3 +380,18 @@
 .msg-assistant-text .mermaid-diagram {
   background: var(--bg-code);
 }
+
+/* SVG hasil D2 — skala mengikuti lebar panel (SVG bersarang dari d2) */
+.preview-doc svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.preview-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--doc-paper);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}

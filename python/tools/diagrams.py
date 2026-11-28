@@ -13,9 +13,43 @@ from mcp.types import Tool
 
 
 def handle_diagrams(args: dict) -> str:
+    import os
+    import shutil
+    import subprocess
+
     op = args["op"]
     path = Path(args["path"])
     kode = args.get("kode", "").strip()
+
+    if op == "d2":
+        """Render D2 → SVG via binary d2 (dipatok versinya saat build image)."""
+        if not kode:
+            raise ValueError("kode D2 kosong")
+        d2bin = shutil.which("d2")
+        if not d2bin:
+            raise RuntimeError(
+                "binary d2 tidak terpasang di server. Gunakan op 'simpan' (mermaid) "
+                "yang dirender di browser, atau minta admin memasang d2."
+            )
+        # Sumber .d2 & hasil .svg selalu di dalam folder user.
+        d2_file = path.with_suffix(".d2")
+        d2_file.parent.mkdir(parents=True, exist_ok=True)
+        d2_file.write_text(kode + "\n", encoding="utf-8")
+        svg_file = path.with_suffix(".svg")
+        r = subprocess.run(
+            [d2bin, str(d2_file), str(svg_file)],
+            capture_output=True, text=True, timeout=60,
+        )
+        if r.returncode != 0:
+            raise ValueError(f"D2 gagal: {r.stderr.strip()[:500]}")
+        if not svg_file.exists():
+            raise ValueError("D2 tidak menghasilkan file SVG")
+        return json.dumps({
+            "hasil": str(svg_file),
+            "hasil_sumber": str(d2_file),
+            "catatan": "diagram D2 — SVG terdaftar sebagai file & tampil di preview",
+        })
+
     if op == "simpan":
         if not kode:
             raise ValueError("kode mermaid kosong")
@@ -40,21 +74,23 @@ def handle_diagrams(args: dict) -> str:
 DIAGRAM_TOOL = Tool(
     name="buat_diagram",
     description=(
-        "Buat/simpan diagram dalam format Mermaid (flowchart, sequence, class, "
-        "state, ER, gantt, pie, mindmap, dll). Diagram ditampilkan langsung "
-        "sebagai gambar di aplikasi (bukan sekadar kode). "
-        "Operasi (op): 'simpan' (wajib `kode` berisi definisi mermaid TANPA "
-        "fence ```; ekstensi file .mmd atau .md), 'baca' (baca isi file diagram). "
-        "Contoh kode: 'flowchart TD\\nA[Mulai] --> B{genap?}\\nB -- ya --> C[Selesai]'. "
-        "Gunakan tool ini kapan pun user meminta diagram/flowchart, lalu sebut "
-        "nama file hasilnya dengan format [[file:<nama>]]."
+        "Buat/simpan diagram. Dua engine: "
+        "(1) MERMAID — cepat, dirender di browser: op 'simpan' (`kode` mermaid "
+        "TANPA fence; file .mmd atau .md), op 'baca'. "
+        "(2) D2 — kustomisasi tinggi, dirender server-side jadi SVG: op 'd2' "
+        "(`kode` sintaks D2; path menentukan nama file, hasil SVG + sumber .d2 "
+        "tersimpan di folder user). Contoh D2: 'x: Hello -> World' atau "
+        "'server: {shape: rectangle}\\ndb: {shape: cylinder}\\nserver -> db'. "
+        "Pilih D2 bila user butuh kustomisasi/layout bagus; mermaid bila cukup "
+        "standar. Setelah membuat, sebut nama file hasil dengan format "
+        "[[file:<nama>]]."
     ),
     inputSchema={
         "type": "object",
         "properties": {
-            "path": {"type": "string", "description": "Path file .mmd/.md milik user"},
-            "op": {"type": "string", "enum": ["simpan", "baca"]},
-            "kode": {"type": "string", "description": "Definisi diagram mermaid (tanpa fence)"},
+            "path": {"type": "string", "description": "Path file milik user (.mmd/.md untuk mermaid; nama bebas untuk D2)"},
+            "op": {"type": "string", "enum": ["simpan", "baca", "d2"]},
+            "kode": {"type": "string", "description": "Definisi diagram (mermaid tanpa fence, atau sintaks D2)"},
         },
         "required": ["path", "op"],
     },

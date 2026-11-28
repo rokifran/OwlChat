@@ -25,7 +25,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
   && rm -rf /var/lib/apt/lists/*
 
 # Dependency Python MCP server (versi terkunci saat build — tidak ada unduhan runtime).
-RUN pip install --no-cache-dir mcp==1.30.0 pypdf pikepdf python-docx openpyxl httpx
+RUN pip install --no-cache-dir mcp==1.30.0 pypdf pikepdf python-docx openpyxl httpx reportlab pdf2docx
+
+# D2 v0.10.0 (binary statik) — engine diagram kustomisasi tinggi.
+ARG D2_VERSION=0.10.0
+RUN curl -fsSL "https://github.com/d2lang/d2/releases/download/v${D2_VERSION}/d2-v${D2_VERSION}-linux-amd64.tar.gz" \
+    | tar -xz -C /usr/local/bin --strip-components=1 d2-v${D2_VERSION}/bin/d2 \
+    && chmod +x /usr/local/bin/d2 && d2 --version
 
 WORKDIR /app
 ENV NODE_ENV=production DATA_DIR=/app/data PYTHON_BIN=python3
