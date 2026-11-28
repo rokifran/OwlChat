@@ -55,7 +55,11 @@ auth.post('/logout', (c) => {
 
 auth.get('/me', requireAuth, (c) => {
   const u = getAuthUser(c)!;
-  return c.json({ user: { id: u.id, username: u.username, isAdmin: u.isAdmin } });
+  // isAdmin tidak ada di token JWT — ambil dari DB (getAuthUser selalu false).
+  const row = db.prepare('SELECT is_admin FROM users WHERE id = ?').get(u.id) as
+    | { is_admin: number }
+    | undefined;
+  return c.json({ user: { id: u.id, username: u.username, isAdmin: row?.is_admin === 1 } });
 });
 
 // register hanya untuk admin (buat akun) — dipindah ke /api/admin di Fase 2.
