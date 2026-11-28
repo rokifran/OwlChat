@@ -1,0 +1,53 @@
+import { useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import './login.css';
+
+export default function Login() {
+  const { login } = useAuth();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const err = await login(username, password);
+    if (err) setError(err);
+    setBusy(false);
+  }
+
+  return (
+    <div className="login-wrap">
+      <form className="login-card" onSubmit={onSubmit}>
+        <div className="login-logo" aria-hidden="true">
+          🦉
+        </div>
+        <h1 className="login-title">OwlChat</h1>
+        <label className="login-field">
+          <span>Username</span>
+          <input
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            autoComplete="username"
+            autoFocus
+          />
+        </label>
+        <label className="login-field">
+          <span>Password</span>
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+          />
+        </label>
+        {error && <p className="login-error">{error}</p>}
+        <button className="login-submit" disabled={busy || !username || !password}>
+          {busy ? 'Memproses…' : 'Masuk'}
+        </button>
+      </form>
+    </div>
+  );
+}

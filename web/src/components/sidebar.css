@@ -1,0 +1,135 @@
+/* Layout utama: sidebar + area chat. Semua token, tanpa hex/rgba mentah. */
+.app {
+  height: 100%;
+  display: flex;
+  background: var(--bg-primary);
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.sidebar {
+  width: var(--sidebar-width);
+  flex-shrink: 0;
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3);
+  gap: var(--space-3);
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-lg);
+  color: var(--text-primary);
+  padding: var(--space-2);
+}
+
+.sidebar-new {
+  height: var(--touch-target);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: var(--fs-base);
+  cursor: pointer;
+}
+
+.sidebar-new:hover {
+  background: var(--bg-hover);
+}
+
+.sidebar-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-item {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-md);
+}
+
+.sidebar-item.active {
+  background: var(--sidebar-active-pill);
+}
+
+.sidebar-item-btn {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  padding: var(--space-2) var(--space-2);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-item-btn:hover {
+  color: var(--text-primary);
+}
+
+.sidebar-item-del {
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: var(--fs-md);
+  cursor: pointer;
+  padding: 0 var(--space-2);
+  height: var(--touch-target);
+}
+
+.sidebar-item-del:hover {
+  color: var(--danger);
+}
+
+.sidebar-empty {
+  color: var(--text-tertiary);
+  font-size: var(--fs-sm);
+  padding: var(--space-2);
+}
+
+.sidebar-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--border-color);
+  padding-top: var(--space-3);
+}
+
+.sidebar-user {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.sidebar-logout {
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  height: var(--touch-target);
+}
+
+.sidebar-logout:hover {
+  color: var(--danger);
+}
+
+.sidebar-close {
+  display: none;
+}

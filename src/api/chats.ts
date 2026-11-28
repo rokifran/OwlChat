@@ -1,0 +1,93 @@
+import { Hono } from 'hono';
+import db from '../lib/db.js';
+import { requireAuth } from './middleware.js';
+
+const chats = new Hono();
+chats.use('*', requireAuth);
+
+interface ChatRow {
+  id: number;
+  user_id: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface MessageRow {
+  id: number;
+  chat_id: number;
+  role: string;
+  content: string;
+  model: string | null;
+  usage_json: string | null;
+  tool_calls_json: string | null;
+  created_at: string;
+}
+
+function ownChat(chatId: number, userId: number): ChatRow | undefined {
+  // Selalu disaring user_id — data orang lain → 404.
+  return db
+    .prepare('SELECT * FROM chats WHERE id = ? AND user_id = ?')
+    .get(chatId, userId) as ChatRow | undefined;
+}
+
+chats.get('/', (c) => {
+  const user = c.get('user');
+  const rows = db
+    .prepare('SELECT * FROM chats WHERE user_id = ? ORDER BY updated_at DESC')
+    .all(user.id) as ChatRow[];
+  return c.json({ chats: rows });
+});
+
+chats.post('/', async (c) => {
+  const user = c.get('user');
+  const body = await c.req.json<{ title?: string }>().catch(() => ({ title: undefined }));
+  const title = body?.title?.trim() || 'Chat baru';
+  const result = db
+    .prepare('INSERT INTO chats (user_id, title) VALUES (?, ?)')
+    .run(user.id, title);
+  const chat = ownChat(Number(result.lastInsertRowid), user.id)!;
+  return c.json({ chat }, 201);
+});
+
+chats.get('/:id', (c) => {
+  const chat = ownChat(Number(c.req.param('id')), c.get('user').id);
+  if (!chat) return c.json({ error: 'Tidak ditemukan' }, 404);
+  const messages = db
+    .prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY id')
+    .all(chat.id) as MessageRow[];
+  return c.json({
+    chat,
+    messages: messages.map((m) => ({
+      id: m.id,
+      role: m.role,
+      content: m.content,
+      model: m.model,
+      usage: m.usage_json ? JSON.parse(m.usage_json) : null,
+      toolCalls: m.tool_calls_json ? JSON.parse(m.tool_calls_json) : null,
+      createdAt: m.created_at,
+    })),
+  });
+});
+
+chats.patch('/:id', async (c) => {
+  const chat = ownChat(Number(c.req.param('id')), c.get('user').id);
+  if (!chat) return c.json({ error: 'Tidak ditemukan' }, 404);
+  const body = await c.req.json<{ title?: string }>().catch(() => null);
+  if (!body?.title?.trim()) return c.json({ error: 'Judul wajib diisi' }, 400);
+  db.prepare('UPDATE chats SET title = ?, updated_at = datetime(\'now\') WHERE id = ?').run(
+    body.title.trim(),
+    chat.id
+  );
+  return c.json({ ok: true });
+});
+
+chats.delete('/:id', (c) => {
+  const chat = ownChat(Number(c.req.param('id')), c.get('user').id);
+  if (!chat) return c.json({ error: 'Tidak ditemukan' }, 404);
+  db.prepare('DELETE FROM messages WHERE chat_id = ?').run(chat.id);
+  db.prepare('DELETE FROM chats WHERE id = ?').run(chat.id);
+  return c.json({ ok: true });
+});
+
+export default chats;

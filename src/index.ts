@@ -3,10 +3,40 @@ import { Hono } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
+import db, { migrate } from './lib/db.js';
+import { config } from './lib/config.js';
+import { hashPassword } from './lib/auth.js';
+import auth from './api/auth.js';
+import chats from './api/chats.js';
+import chatStream from './api/chat.js';
+
+migrate();
+
+// Seed admin dari env (hanya jika belum ada).
+{
+  const admin = db.prepare('SELECT id FROM users WHERE is_admin = 1').get() as
+    | { id: number }
+    | undefined;
+  if (!admin && config.adminPassword) {
+    db.prepare('INSERT INTO users (username, password_hash, is_admin) VALUES (?, ?, 1)').run(
+      config.adminUsername,
+      hashPassword(config.adminPassword)
+    );
+    console.log(`admin seed dibuat: ${config.adminUsername}`);
+  }
+}
 
 const app = new Hono();
 
-// API namespace (diisi mulai Fase 1).
+app.use('*', async (c, next) => {
+  c.set('db', db);
+  await next();
+});
+
+app.route('/api/auth', auth);
+app.route('/api/chats', chats);
+app.route('/api/chat', chatStream);
+
 app.get('/api/health', (c) => c.json({ ok: true }));
 
 // Statik: hasil build Vite di dist/.
@@ -22,7 +52,6 @@ app.get('*', (c) => {
   return c.text('dist/ belum ada — jalankan pnpm build:web', 500);
 });
 
-const port = Number(process.env.PORT ?? 3000);
-serve({ fetch: app.fetch, port }, (info) => {
+serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`owlchat listening on http://localhost:${info.port}`);
 });
