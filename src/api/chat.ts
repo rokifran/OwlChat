@@ -96,7 +96,17 @@ function registerToolFiles(
         continue; // path hasil karangan LLM — tidak ada file
       }
     }
-    if (!fs.existsSync(abs) || known.has(path.resolve(abs))) continue;
+    if (!fs.existsSync(abs)) continue;
+    if (known.has(path.resolve(abs))) {
+      // Sudah terdaftar — dimodifikasi in-place. Tetap laporkan agar chip file
+      // tampil di pesan dan preview menunjukkan versi terbaru.
+      const relPath = path.relative(path.join(base, 'files'), abs);
+      const row = db
+        .prepare('SELECT id, name FROM files WHERE user_id = ? AND path = ?')
+        .get(userId, relPath) as { id: number; name: string } | undefined;
+      if (row) out.push({ id: row.id, name: row.name });
+      continue;
+    }
     const rel = path.relative(path.join(base, 'files'), abs);
     const name = path.basename(abs);
     const mime = MIME[path.extname(abs).toLowerCase()] ?? 'application/octet-stream';
@@ -203,6 +213,7 @@ chat.post('/stream', async (c) => {
     'Untuk file (PDF/DOCX/XLSX), gunakan tool modifikasi_dokumen/spreadsheet — path sudah tersedia di bawah, jangan mengarang path lain.',
     'Hasil file yang kamu buat harus disimpan dengan ekstensi yang sama seperti asalnya, di folder yang sama.',
     'Untuk DIAGRAM/FLOWCHART: gunakan tool buat_diagram (kode mermaid, tanpa fence) untuk menyimpan file .mmd, DAN sertakan kode mermaid dalam code block ```mermaid pada jawabanmu — keduanya otomatis dirender sebagai gambar di aplikasi, jangan hanya menulis ASCII art. ATURAN LABEL MERMAID: jangan pakai karakter [ ] ( ) { } | ; di dalam label node. Bila label mengandung karakter tersebut atau spasi berlebih, bungkus dengan tanda kutip ganda, contoh: A["E[j] > A[j+1]?"] — label tanpa perlindungan membuat diagram gagal dirender.',
+    'PENTING untuk MENGUBAH file diagram (.mmd/.md) yang sudah ada: perubahan HANYA tersimpan bila kamu memanggil tool buat_diagram lagi dengan path file tersebut. Mengubah atau menulis code block mermaid di jawaban TIDAK PERNAH mengubah file — jangan pernah mengaku file sudah diubah tanpa memanggil tool-nya.',
   ];
   if (chatFiles.length > 0) {
     systemParts.push(
@@ -412,6 +423,31 @@ chat.post('/stream', async (c) => {
         JSON.stringify(createdFiles.map((f) => f.id)),
         Number(lastId.lastInsertRowid)
       );
+    } else if (full.includes('```mermaid')) {
+      // Fallback deterministik (mitigasi model combo yang melewatkan tool call):
+      // jawaban memuat [[file:x]] + blok mermaid tapi TIDAK ada tool yang
+      // menghasilkan file → simpan blok tersebut ke file yang dimaksud.
+      const mBlock = full.match(/```mermaid\n([\s\S]*?)```/);
+      const mFile = full.match(/\[\[file:([^\]]+)\]\]/);
+      if (mBlock?.[1]?.trim() && mFile?.[1]) {
+        const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
+        const userDir = path.join(base, 'files', String(user.id));
+        fs.mkdirSync(userDir, { recursive: true });
+        const abs = path.join(userDir, path.basename(mFile[1].trim()));
+        fs.writeFileSync(abs, `${mBlock[1].trim()}\n`, 'utf-8');
+        const registered = registerToolFiles(user.id, [abs]);
+        createdFiles.push(...registered);
+        toolTrace.push({
+          tool: 'buat_diagram',
+          summary: `→ ${abs} (disimpan otomatis dari jawaban)`,
+        });
+        if (createdFiles.length > 0) {
+          db.prepare('UPDATE messages SET file_ids = ? WHERE id = ?').run(
+            JSON.stringify(createdFiles.map((f) => f.id)),
+            Number(lastId.lastInsertRowid)
+          );
+        }
+      }
     }
 
     await s.writeSSE({
