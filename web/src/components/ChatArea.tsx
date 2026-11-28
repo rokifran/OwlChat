@@ -2,6 +2,43 @@ import { useEffect, useRef, useState } from 'react';
 import { useChat } from '../contexts/ChatContext';
 import './chat.css';
 
+// Render konten dengan sitasi [n] menjadi link bila ada sumber dari tool pencarian_web.
+function MessageContent({
+  content,
+  sources,
+}: {
+  content: string;
+  sources: { no: number; url: string; judul: string }[];
+}) {
+  const map = new Map(sources.map((s) => [s.no, s]));
+  const parts = content.split(/(\[\d+\])/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        const m = part.match(/^\[(\d+)\]$/);
+        if (m) {
+          const src = map.get(Number(m[1]));
+          if (src?.url) {
+            return (
+              <a
+                key={i}
+                className="msg-cite"
+                href={src.url}
+                target="_blank"
+                rel="noreferrer"
+                title={src.judul ?? src.url}
+              >
+                [{m[1]}]
+              </a>
+            );
+          }
+        }
+        return <span key={i}>{part}</span>;
+      })}
+    </>
+  );
+}
+
 function UsageFooter({
   model,
   usage,
@@ -11,7 +48,8 @@ function UsageFooter({
   usage: { prompt_tokens?: number; completion_tokens?: number } | null;
   toolCalls?: { tool: string; summary: string }[] | null;
 }) {
-  if (!model && !usage && !toolCalls?.length) return null;
+  void toolCalls;
+  if (!model && !usage) return null;
   const inTok = usage?.prompt_tokens ?? null;
   const outTok = usage?.completion_tokens ?? null;
   return (
@@ -20,8 +58,7 @@ function UsageFooter({
         <span key={i} className="msg-tool">
           🔧 {t.tool} {t.summary}
         </span>
-      ))}
-      {model && <span className="msg-model">{model}</span>}
+      ))}      {model && <span className="msg-model">{model}</span>}
       {inTok != null && outTok != null && (
         <span>
           {inTok} tok in · {outTok} tok out
@@ -103,14 +140,23 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
             <p>Apa yang bisa dibantu hari ini?</p>
           </div>
         )}
-        {messages.map((m) => (
-          <div key={m.id} className={`msg msg-${m.role}`}>
-            <div className="msg-bubble">{m.content.replace(/\[\[file:[^\]]+\]\]/g, '')}</div>
-            {m.role === 'assistant' && (
-              <UsageFooter model={m.model} usage={m.usage} toolCalls={m.toolCalls} />
-            )}
-          </div>
-        ))}
+        {messages.map((m) => {
+          const sources = (m.toolCalls ?? []).flatMap((t) => t.sources ?? []);
+          return (
+            <div key={m.id} className={`msg msg-${m.role}`}>
+              <div className="msg-bubble">
+                {m.role === 'assistant' && sources.length > 0 ? (
+                  <MessageContent content={m.content} sources={sources} />
+                ) : (
+                  m.content
+                )}
+              </div>
+              {m.role === 'assistant' && (
+                <UsageFooter model={m.model} usage={m.usage} toolCalls={m.toolCalls} />
+              )}
+            </div>
+          );
+        })}
         {stream.streaming && (
           <div className="msg msg-assistant">
             <div className="msg-bubble">

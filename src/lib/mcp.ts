@@ -26,6 +26,8 @@ async function start(): Promise<Client> {
     command: PYTHON_BIN,
     args: [SERVER_SCRIPT],
     stderr: 'inherit',
+    // Warisi env proses Node (SEARXNG_URL, dsb.) — SDK default menyaring env.
+    env: { ...process.env } as Record<string, string>,
   });
   client = new Client({ name: 'owlchat', version: '0.1.0' });
   child = (transport as unknown as { _process?: ChildProcess })._process ?? null;

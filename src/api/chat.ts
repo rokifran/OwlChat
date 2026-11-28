@@ -156,7 +156,7 @@ chat.post('/stream', async (c) => {
       completion_tokens: 0,
     };
     let actualModel = model;
-    const toolTrace: { tool: string; summary: string }[] = [];
+    const toolTrace: { tool: string; summary: string; sources?: { no: number; url: string; judul: string }[] }[] = [];
     const createdPaths: string[] = [];
     let full = '';
 
@@ -272,6 +272,25 @@ chat.post('/stream', async (c) => {
           if (absMatch?.[1]) {
             toolTrace.push({ tool: call.function.name, summary: `→ ${absMatch[1]}` });
             createdPaths.push(absMatch[1]);
+          } else if (call.function.name === 'pencarian_web') {
+            // Simpan sumber untuk sitasi [n] yang bisa diklik.
+            try {
+              const parsed = JSON.parse(result) as {
+                sumber?: { no: number; url: string; judul: string }[];
+              };
+              const sources = (parsed.sumber ?? []).map((sr) => ({
+                no: sr.no,
+                url: sr.url,
+                judul: sr.judul,
+              }));
+              toolTrace.push({
+                tool: call.function.name,
+                summary: `${sources.length} sumber`,
+                sources,
+              });
+            } catch {
+              toolTrace.push({ tool: call.function.name, summary: `(${result.length} byte)` });
+            }
           } else {
             toolTrace.push({ tool: call.function.name, summary: `(${result.length} byte)` });
           }

@@ -15,7 +15,7 @@ export interface ChatMessage {
   content: string;
   model: string | null;
   usage: { prompt_tokens?: number; completion_tokens?: number } | null;
-  toolCalls?: { tool: string; summary: string }[] | null;
+  toolCalls?: { tool: string; summary: string; sources?: { no: number; url: string; judul: string }[] }[] | null;
   createdAt: string;
 }
 
