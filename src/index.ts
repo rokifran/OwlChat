@@ -11,6 +11,7 @@ import chats from './api/chats.js';
 import chatStream from './api/chat.js';
 import admin from './api/admin.js';
 import filesApi from './api/files.js';
+import { adminMcp, userMcp } from './api/mcpServers.js';
 import { models, usage } from './api/models.js';
 
 migrate();
@@ -41,6 +42,8 @@ app.route('/api/chats', chats);
 app.route('/api/chat', chatStream);
 app.route('/api/admin', admin);
 app.route('/api/files', filesApi);
+app.route('/api/admin/mcp', adminMcp);
+app.route('/api/mcp', userMcp);
 app.route('/api/models', models);
 app.route('/api/usage', usage);
 

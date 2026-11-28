@@ -108,6 +108,49 @@
   background: var(--bg-hover);
 }
 
+.usage-mcp {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+}
+
+.usage-mcp li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border-color);
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+}
+
+.usage-mcp li:first-child {
+  border-top: none;
+}
+
+.usage-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.usage-switch input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.usage-mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
 .usage-error {
   color: var(--danger);
   font-size: var(--fs-sm);

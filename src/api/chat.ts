@@ -11,7 +11,7 @@ import db from '../lib/db.js';
 import { config } from '../lib/config.js';
 import { requireAuth } from './middleware.js';
 import { checkQuota, recordUsage } from '../lib/quota.js';
-import { listMcpTools, callMcpTool } from '../lib/mcp.js';
+import { listUserTools, callUserTool } from '../lib/mcpRunner.js';
 
 const chat = new Hono();
 chat.use('*', requireAuth);
@@ -108,18 +108,26 @@ chat.post('/stream', async (c) => {
     }
   }
 
-  // Tool bawaan dari MCP server.
-  let tools: { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }[] = [];
+  // Tool bawaan + MCP eksternal yang diaktifkan user. Nama bentrok → diberi prefix.
+  const tools: { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }[] = [];
+  const toolRouting = new Map<string, { source: string; name: string }>();
   try {
-    const mcpTools = await listMcpTools();
-    tools = mcpTools.map((t) => ({
-      type: 'function' as const,
-      function: {
-        name: t.name,
-        description: t.description ?? '',
-        parameters: t.inputSchema,
-      },
-    }));
+    const mcpTools = await listUserTools(user.id);
+    const seen = new Set<string>();
+    for (const t of mcpTools) {
+      let exposed = t.name;
+      if (seen.has(exposed)) exposed = `mcp${t.source}_${t.name}`;
+      seen.add(exposed);
+      toolRouting.set(exposed, { source: t.source, name: t.name });
+      tools.push({
+        type: 'function' as const,
+        function: {
+          name: exposed,
+          description: t.description ?? '',
+          parameters: t.inputSchema,
+        },
+      });
+    }
   } catch (err) {
     console.error('MCP list tools gagal:', err);
   }
@@ -267,12 +275,17 @@ chat.post('/stream', async (c) => {
         let result: string;
         try {
           const args = JSON.parse(call.function.arguments || '{}') as Record<string, unknown>;
-          result = await callMcpTool(call.function.name, args);
+          const routing = toolRouting.get(call.function.name);
+          if (!routing) {
+            result = `ERROR: tool ${call.function.name} tidak dikenal`;
+          } else {
+            result = await callUserTool(user.id, routing.source, routing.name, args);
+          }
           const absMatch = result.match(/"hasil":\s*"([^"]+)"/);
           if (absMatch?.[1]) {
             toolTrace.push({ tool: call.function.name, summary: `→ ${absMatch[1]}` });
             createdPaths.push(absMatch[1]);
-          } else if (call.function.name === 'pencarian_web') {
+          } else if (routing?.name === 'pencarian_web') {
             // Simpan sumber untuk sitasi [n] yang bisa diklik.
             try {
               const parsed = JSON.parse(result) as {

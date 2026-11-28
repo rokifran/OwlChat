@@ -1,0 +1,151 @@
+// Runner MCP generik: klien per (server, user). Built-in (python) selalu ada;
+// MCP eksternal dijalankan saat user mengaktifkannya. Env disuntik per user
+// (OWLCHAT_USER_DATA_DIR) untuk isolasi state/kredensial.
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import path from 'node:path';
+import fs from 'node:fs';
+import type { ChildProcess } from 'node:child_process';
+import db from './db.js';
+
+export interface McpToolDef {
+  name: string;
+  description?: string;
+  inputSchema: Record<string, unknown>;
+  // Server sumber (builtin = python bawaan; angka = id mcp_servers)
+  source: string;
+}
+
+interface Entry {
+  client: Client;
+  child: ChildProcess | null;
+  tools: McpToolDef[];
+  lastUsed: number;
+}
+
+const clients = new Map<string, Entry>();
+const IDLE_MS = 5 * 60 * 1000;
+
+function parseCommand(command: string): { cmd: string; args: string[] } {
+  const parts = command.split(/\s+/).filter(Boolean);
+  return { cmd: parts[0] ?? command, args: parts.slice(1) };
+}
+
+function reap(): void {
+  const now = Date.now();
+  for (const [key, entry] of clients) {
+    if (key === 'builtin') continue;
+    if (now - entry.lastUsed > IDLE_MS) {
+      void entry.client.close().catch(() => {});
+      entry.child?.kill();
+      clients.delete(key);
+    }
+  }
+}
+
+async function getEntry(key: string, userId: number): Promise<Entry | null> {
+  const existing = clients.get(key);
+  if (existing) {
+    existing.lastUsed = Date.now();
+    return existing;
+  }
+  if (key === 'builtin') return null; // builtin ditangani modul bawaan
+
+  const serverId = Number(key.split(':')[0] ?? key);
+  const row = db
+    .prepare('SELECT * FROM mcp_servers WHERE id = ?')
+    .get(serverId) as { id: number; command: string; env_json: string } | undefined;
+  if (!row) return null;
+
+  const { cmd, args } = parseCommand(row.command);
+  const extraEnv = JSON.parse(row.env_json) as Record<string, string>;
+  const transport = new StdioClientTransport({
+    command: cmd,
+    args,
+    // Isolasi per user: folder data user disuntik lewat env.
+    env: {
+      ...process.env,
+      ...extraEnv,
+      OWLCHAT_USER_DATA_DIR: userDataDir(userId),
+    } as Record<string, string>,
+    stderr: 'inherit',
+  });
+  const client = new Client({ name: 'owlchat', version: '0.1.0' });
+  await client.connect(transport);
+  const child = (transport as unknown as { _process?: ChildProcess })._process ?? null;
+  const res = await client.listTools();
+  const entry: Entry = {
+    client,
+    child,
+    tools: res.tools.map((t) => ({
+      name: t.name,
+      description: t.description,
+      inputSchema: t.inputSchema as Record<string, unknown>,
+      source: key,
+    })),
+    lastUsed: Date.now(),
+  };
+  clients.set(key, entry);
+  setTimeout(reap, IDLE_MS + 1000).unref?.();
+  return entry;
+}
+
+// Semua tool yang tersedia untuk user: builtin + MCP eksternal yang diaktifkan.
+export async function listUserTools(userId: number): Promise<McpToolDef[]> {
+  const { listMcpTools } = await import('./mcp.js');
+  const tools: McpToolDef[] = (await listMcpTools()).map((t) => ({ ...t, source: 'builtin' }));
+  const rows = db
+    .prepare(
+      `SELECT m.id FROM mcp_servers m
+       JOIN user_mcp u ON u.mcp_server_id = m.id AND u.user_id = ? AND u.enabled = 1`
+    )
+    .all(userId) as { id: number }[];
+  for (const r of rows) {
+    try {
+      const entry = await getEntry(`${r.id}:${userId}`, userId);
+      if (entry) tools.push(...entry.tools);
+    } catch (err) {
+      console.error(`MCP server ${r.id} gagal:`, err);
+    }
+  }
+  return tools;
+}
+
+// Panggil tool; source = `${serverId}:${userId}` untuk MCP eksternal.
+export async function callUserTool(
+  userId: number,
+  source: string,
+  name: string,
+  args: Record<string, unknown>
+): Promise<string> {
+  if (source === 'builtin') {
+    const { callMcpTool } = await import('./mcp.js');
+    return callMcpTool(name, args);
+  }
+  const entry = await getEntry(source, userId);
+  if (!entry) throw new Error(`MCP server ${source} tidak tersedia`);
+  const res = await entry.client.callTool({ name, arguments: args });
+  entry.lastUsed = Date.now();
+  const parts = (res.content as { type: string; text?: string }[] | undefined) ?? [];
+  return parts
+    .filter((p) => p.type === 'text' && p.text !== undefined)
+    .map((p) => p.text)
+    .join('\n')
+    .slice(0, 30_000);
+}
+
+export function stopAllMcp(): void {
+  for (const [, entry] of clients) {
+    void entry.client.close().catch(() => {});
+    entry.child?.kill();
+  }
+  clients.clear();
+}
+
+// Pastikan folder data user ada (untuk env injection MCP berkeadaan).
+export function userDataDir(userId: number): string {
+  const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
+  const dir = path.join(base, 'user-data', String(userId));
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}

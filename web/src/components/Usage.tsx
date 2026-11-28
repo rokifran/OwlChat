@@ -20,7 +20,45 @@ export function UsageView() {
     <div className="usage-page">
       <h2 className="usage-title">Pemakaianku</h2>
       <MyUsage />
+      <h3 className="usage-subtitle">Alat tambahan (MCP)</h3>
+      <UserMcpToggles />
     </div>
+  );
+}
+
+function UserMcpToggles() {
+  const [servers, setServers] = useState<{ id: number; name: string; enabled: number }[]>([]);
+  async function load() {
+    const r = await fetch('/api/mcp');
+    if (r.ok) {
+      const d = (await r.json()) as { servers: typeof servers };
+      setServers(d.servers);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function toggle(id: number) {
+    await fetch(`/api/mcp/${id}/toggle`, { method: 'POST' });
+    void load();
+  }
+
+  if (servers.length === 0) {
+    return <p className="usage-empty">Belum ada alat tambahan dari admin.</p>;
+  }
+  return (
+    <ul className="usage-mcp">
+      {servers.map((s) => (
+        <li key={s.id}>
+          <span>{s.name}</span>
+          <label className="usage-switch">
+            <input type="checkbox" checked={s.enabled === 1} onChange={() => void toggle(s.id)} />
+            <span>{s.enabled ? 'aktif' : 'mati'}</span>
+          </label>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -168,9 +206,96 @@ export function AdminView() {
           ))}
         </tbody>
       </table>
+      <h3 className="usage-subtitle">MCP server eksternal</h3>
+      <McpAdmin />
       <h3 className="usage-subtitle">Tabel harga model (USD per juta token)</h3>
       <PriceEditor />
     </div>
+  );
+}
+
+interface McpServer {
+  id: number;
+  name: string;
+  command: string;
+  enabled_count: number;
+}
+
+function McpAdmin() {
+  const [servers, setServers] = useState<McpServer[]>([]);
+  const [name, setName] = useState('');
+  const [command, setCommand] = useState('');
+
+  async function load() {
+    const r = await fetch('/api/admin/mcp');
+    if (r.ok) {
+      const d = (await r.json()) as { servers: McpServer[] };
+      setServers(d.servers);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    await fetch('/api/admin/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, command }),
+    });
+    setName('');
+    setCommand('');
+    void load();
+  }
+
+  async function remove(id: number) {
+    if (!confirm('Hapus MCP server ini?')) return;
+    await fetch(`/api/admin/mcp/${id}`, { method: 'DELETE' });
+    void load();
+  }
+
+  return (
+    <>
+      <table className="usage-table">
+        <thead>
+          <tr>
+            <th>Nama</th>
+            <th>Perintah (stdio)</th>
+            <th>User aktif</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {servers.map((s) => (
+            <tr key={s.id}>
+              <td>{s.name}</td>
+              <td className="usage-mono">{s.command}</td>
+              <td>{s.enabled_count}</td>
+              <td className="usage-actions">
+                <button onClick={() => void remove(s.id)}>Hapus</button>
+              </td>
+            </tr>
+          ))}
+          {servers.length === 0 && (
+            <tr>
+              <td colSpan={4} className="usage-empty">
+                Belum ada MCP eksternal.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      <form className="usage-form" onSubmit={add}>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="nama (mis. diagram)" />
+        <input
+          value={command}
+          onChange={(e) => setCommand(e.target.value)}
+          placeholder='perintah, mis. uvx openflowkit==1.0.0'
+        />
+        <button disabled={!name || !command}>Daftarkan</button>
+      </form>
+    </>
   );
 }
 
