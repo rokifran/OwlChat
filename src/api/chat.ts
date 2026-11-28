@@ -96,17 +96,20 @@ chat.post('/stream', async (c) => {
       .all(row.id) as { role: string; content: string }[]
   ).map((m) => ({ role: m.role, content: m.content }));
 
-  // Resolusi file milik user → path absolut (isolasinya di sini).
-  const attachedFiles: { name: string; absPath: string }[] = [];
-  if (body.fileIds?.length) {
-    const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
-    for (const id of body.fileIds) {
-      const f = db
-        .prepare('SELECT name, path FROM files WHERE id = ? AND user_id = ?')
-        .get(id, user.id) as { name: string; path: string } | undefined;
-      if (f) attachedFiles.push({ name: f.name, absPath: path.join(base, 'files', f.path) });
-    }
-  }
+  // Semua file milik user yang pernah muncul di chat ini (upload maupun hasil
+  // tool) → path absolut. Isolasinya di sini: hanya file milik user session.
+  const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
+  const chatFiles: { name: string; absPath: string }[] = (
+    db
+      .prepare(
+        `SELECT DISTINCT f.id, f.name, f.path
+         FROM messages m, json_each(m.file_ids) je
+         JOIN files f ON f.id = je.value AND f.user_id = ?
+         WHERE m.chat_id = ?
+         ORDER BY f.id`
+      )
+      .all(user.id, row.id) as { name: string; path: string }[]
+  ).map((f) => ({ name: f.name, absPath: path.join(base, 'files', f.path) }));
 
   // Tool bawaan + MCP eksternal yang diaktifkan user. Nama bentrok → diberi prefix.
   const tools: { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }[] = [];
@@ -137,11 +140,11 @@ chat.post('/stream', async (c) => {
     'Untuk file (PDF/DOCX/XLSX), gunakan tool modifikasi_dokumen/spreadsheet — path sudah tersedia di bawah, jangan mengarang path lain.',
     'Hasil file yang kamu buat harus disimpan dengan ekstensi yang sama seperti asalnya, di folder yang sama.',
   ];
-  if (attachedFiles.length > 0) {
+  if (chatFiles.length > 0) {
     systemParts.push(
-      'File milik user pada pesan ini:',
-      ...attachedFiles.map((f) => `- ${f.name}: ${f.absPath}`),
-      'Setelah tool membuat/ mengubah file, sebut nama file hasilnya pada jawaban dengan format [[file:<nama>]] supaya panel pratinjau menampilkannya.'
+      'File milik user yang tersedia dalam percakapan ini (termasuk hasil olahan dari giliran sebelumnya — gunakan langsung, jangan minta upload ulang):',
+      ...chatFiles.map((f) => `- ${f.name}: ${f.absPath}`),
+      'Setelah tool membuat/mengubah file, sebut nama file hasilnya pada jawaban dengan format [[file:<nama>]] supaya panel pratinjau menampilkannya.'
     );
   }
   if (tools.length > 0) {
