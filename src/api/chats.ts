@@ -21,6 +21,7 @@ interface MessageRow {
   model: string | null;
   usage_json: string | null;
   tool_calls_json: string | null;
+  thinking: string | null;
   file_ids: string | null;
   created_at: string;
 }
@@ -82,6 +83,7 @@ chats.get('/:id', (c) => {
       model: m.model,
       usage: m.usage_json ? JSON.parse(m.usage_json) : null,
       toolCalls: m.tool_calls_json ? JSON.parse(m.tool_calls_json) : null,
+      thinking: m.thinking,
       files: m.file_ids
         ? (JSON.parse(m.file_ids) as number[])
             .map((id) => ({ id, name: fileMap.get(id)?.name, mime: fileMap.get(id)?.mime }))

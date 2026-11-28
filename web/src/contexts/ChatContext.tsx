@@ -15,15 +15,23 @@ export interface ChatMessage {
   content: string;
   model: string | null;
   usage: { prompt_tokens?: number; completion_tokens?: number } | null;
-  toolCalls?: { tool: string; summary: string; sources?: { no: number; url: string; judul: string }[] }[] | null;
+  toolCalls?: { tool: string; summary: string; args?: string; sources?: { no: number; url: string; judul: string }[] }[] | null;
+  thinking?: string | null;
   files?: { id: number; name: string; mime?: string }[];
   createdAt: string;
+}
+
+export interface ToolStep {
+  tool: string;
+  args?: string;
 }
 
 interface StreamState {
   streaming: boolean;
   streamContent: string;
   streamModel: string | null;
+  thinking: string;
+  steps: ToolStep[];
 }
 
 interface ChatState {
@@ -61,6 +69,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     streaming: false,
     streamContent: '',
     streamModel: null,
+    thinking: '',
+    steps: [],
   });
   const [defaultModel] = useState(
     () => localStorage.getItem('owlchat_model') ?? ''
@@ -166,7 +176,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         files: pendingFiles.map((f) => ({ id: f.id, name: f.name })),        createdAt: new Date().toISOString(),
       };
       setMessages((m) => [...m, localUser]);
-      setStream({ streaming: true, streamContent: '', streamModel: null });
+      setStream({ streaming: true, streamContent: '', streamModel: null, thinking: '', steps: [] });
 
       try {
         const r = await fetch('/api/chat/stream', {
@@ -208,6 +218,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         let finalModel: string | null = null;
         let usage: ChatMessage['usage'] = null;
         let doneFiles: PreviewFile[] = [];
+        let thinkBuf = '';
+        const stepBuf: ToolStep[] = [];
+        let doneTrace: ChatMessage['toolCalls'] = null;
+        let doneThinking: string | null = null;
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -222,11 +236,19 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             const data = JSON.parse(dataLine) as Record<string, unknown>;
             if (event === 'delta') {
               full += data.content as string;
-              setStream({ streaming: true, streamContent: full, streamModel: finalModel });
+              setStream((s) => ({ ...s, streaming: true, streamContent: full, streamModel: finalModel }));
+            } else if (event === 'thinking') {
+              thinkBuf += data.text as string;
+              setStream((s) => ({ ...s, thinking: thinkBuf }));
+            } else if (event === 'tool') {
+              stepBuf.push({ tool: data.tool as string, args: (data.args as string) ?? '' });
+              setStream((s) => ({ ...s, steps: [...stepBuf] }));
             } else if (event === 'done') {
               finalModel = (data.model as string) ?? finalModel;
               usage = (data.usage as ChatMessage['usage']) ?? null;
               doneFiles = (data.files as PreviewFile[]) ?? [];
+              doneTrace = (data.toolTrace as ChatMessage['toolCalls']) ?? null;
+              doneThinking = (data.thinking as string | null) ?? null;
             }
           }
         }
@@ -238,6 +260,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             content: full,
             model: finalModel,
             usage,
+            toolCalls: doneTrace,
+            thinking: doneThinking,
             files: doneFiles,
             createdAt: new Date().toISOString(),
           },
@@ -247,7 +271,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         // Buka pratinjau otomatis kalau tool menghasilkan file.
         if (doneFiles.length > 0) setPreviewFile(doneFiles[0]!);
       } finally {
-        setStream({ streaming: false, streamContent: '', streamModel: null });
+        setStream({
+          streaming: false,
+          streamContent: '',
+          streamModel: null,
+          thinking: '',
+          steps: [],
+        });
       }
     },
     [activeChatId, model, pendingFiles, refreshChats, stream.streaming]

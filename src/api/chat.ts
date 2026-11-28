@@ -41,11 +41,26 @@ interface ToolCall {
 
 interface UpstreamChunk {
   model?: string;
-  choices?: { delta?: { content?: string | null; tool_calls?: ToolCallDelta[] }; finish_reason?: string | null }[];
+  choices?: {
+    delta?: {
+      content?: string | null;
+      reasoning_content?: string | null; // DeepSeek-style
+      reasoning?: string | null; // gaya provider lain
+      tool_calls?: ToolCallDelta[];
+    };
+    finish_reason?: string | null;
+  }[];
   usage?: Usage | null;
 }
 
 const MAX_ITERATIONS = 6;
+
+// Ringkas argumen tool untuk ditampilkan di UI (batasi panjangnya).
+function truncateArgs(raw: string, max = 240): string {
+  const s = (raw ?? '').trim();
+  if (!s) return '';
+  return s.length > max ? `${s.slice(0, max)}…` : s;
+}
 
 // Daftarkan file hasil tool agar bisa dipratinjau/diunduh. Idempoten — aman
 // dipanggil per-panggilan tool. Path relatif (cwd server) diadopsi: dipindah
@@ -242,10 +257,11 @@ chat.post('/stream', async (c) => {
       completion_tokens: 0,
     };
     let actualModel = model;
-    const toolTrace: { tool: string; summary: string; sources?: { no: number; url: string; judul: string }[] }[] = [];
+    const toolTrace: { tool: string; summary: string; args?: string; sources?: { no: number; url: string; judul: string }[] }[] = [];
     const createdFiles: { id: number; name: string }[] = [];
     const createdPaths: string[] = [];
     let full = '';
+    let thinkingText = '';
 
     for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
       const upstream = await fetch(`${config.routerBaseUrl}/chat/completions`, {
@@ -304,6 +320,12 @@ chat.post('/stream', async (c) => {
             iterContent += delta.content;
             await s.writeSSE({ event: 'delta', data: JSON.stringify({ content: delta.content }) });
           }
+          // Reasoning/thinking dari model → dikirim apa adanya ke UI.
+          const reasoning = delta?.reasoning_content ?? delta?.reasoning;
+          if (reasoning) {
+            thinkingText += reasoning;
+            await s.writeSSE({ event: 'thinking', data: JSON.stringify({ text: reasoning }) });
+          }
           if (delta?.tool_calls) {
             for (const tc of delta.tool_calls) {
               const existing = toolCalls.get(tc.index);
@@ -347,9 +369,10 @@ chat.post('/stream', async (c) => {
         tool_calls: calls,
       });
       for (const call of calls) {
+        const argsSummary = truncateArgs(call.function.arguments);
         await s.writeSSE({
           event: 'tool',
-          data: JSON.stringify({ tool: call.function.name }),
+          data: JSON.stringify({ tool: call.function.name, args: argsSummary }),
         });
         let result: string;
         try {
@@ -362,7 +385,7 @@ chat.post('/stream', async (c) => {
           }
           const absMatch = result.match(/"hasil[^"]*":\s*"([^"]+)"/);
           if (absMatch?.[1]) {
-            toolTrace.push({ tool: call.function.name, summary: `→ ${absMatch[1]}` });
+            toolTrace.push({ tool: call.function.name, summary: `→ ${absMatch[1]}`, args: argsSummary });
             for (const m2 of result.matchAll(/"hasil[^"]*":\s*"([^"]+)"/g)) {
               if (m2[1]) createdPaths.push(m2[1]);
             }
@@ -383,17 +406,18 @@ chat.post('/stream', async (c) => {
               toolTrace.push({
                 tool: call.function.name,
                 summary: `${sources.length} sumber`,
+                args: argsSummary,
                 sources,
               });
             } catch {
-              toolTrace.push({ tool: call.function.name, summary: `(${result.length} byte)` });
+              toolTrace.push({ tool: call.function.name, summary: `(${result.length} byte)`, args: argsSummary });
             }
           } else {
-            toolTrace.push({ tool: call.function.name, summary: `(${result.length} byte)` });
+            toolTrace.push({ tool: call.function.name, summary: `(${result.length} byte)`, args: argsSummary });
           }
         } catch (err) {
           result = `ERROR: ${err instanceof Error ? err.message : String(err)}`;
-          toolTrace.push({ tool: call.function.name, summary: 'error' });
+          toolTrace.push({ tool: call.function.name, summary: 'error', args: argsSummary });
         }
         messages.push({
           role: 'tool',
@@ -403,17 +427,18 @@ chat.post('/stream', async (c) => {
       }
     }
 
-    // Simpan pesan assistant dengan usage + model asli + jejak tool.
+    // Simpan pesan assistant dengan usage + model asli + jejak tool + thinking.
     const lastId = db
       .prepare(
-        "INSERT INTO messages (chat_id, role, content, model, usage_json, tool_calls_json) VALUES (?, 'assistant', ?, ?, ?, ?)"
+        "INSERT INTO messages (chat_id, role, content, model, usage_json, tool_calls_json, thinking) VALUES (?, 'assistant', ?, ?, ?, ?, ?)"
       )
       .run(
         row.id,
         full,
         actualModel,
         JSON.stringify(allUsage),
-        toolTrace.length ? JSON.stringify(toolTrace) : null
+        toolTrace.length ? JSON.stringify(toolTrace) : null,
+        thinkingText || null
       );
 
     // Tautkan file hasil tool ke pesan assistant (registrasi per-panggilan
@@ -456,6 +481,7 @@ chat.post('/stream', async (c) => {
         model: actualModel,
         usage: allUsage,
         toolTrace,
+        thinking: thinkingText || null,
         files: createdFiles,
       }),
     });

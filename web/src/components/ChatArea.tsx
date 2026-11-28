@@ -45,6 +45,42 @@ function MessageContent({
   return <Markdown text={withLinks} />;
 }
 
+// Panel "apa yang dilakukan/dipikirkan model" — collapse default, klik untuk
+// expand. Dipakai di pesan tersimpan maupun saat streaming (live=true).
+function ThoughtSteps({
+  steps,
+  thinking,
+  live,
+}: {
+  steps: { tool: string; args?: string }[];
+  thinking?: string | null;
+  live?: boolean;
+}) {
+  if (!steps.length && !thinking && !live) return null;
+  const bits: string[] = [];
+  if (steps.length) bits.push(`${steps.length} tool`);
+  if (thinking) bits.push('berpikir');
+  const label = bits.length ? bits.join(' + ') : 'sedang bekerja';
+  return (
+    <details className="thought">
+      <summary className="thought-summary">
+        {live && <span className="thought-pulse" aria-hidden="true" />}
+        <span className="thought-label">{live ? `${label}…` : label}</span>
+        <span className="thought-chevron" aria-hidden="true">▾</span>
+      </summary>
+      <div className="thought-body">
+        {steps.map((s, i) => (
+          <div key={i} className="thought-step">
+            <span className="thought-tool">🛠 {s.tool}</span>
+            {s.args && <code className="thought-args">{s.args}</code>}
+          </div>
+        ))}
+        {thinking && <div className="thought-thinking">💭 {thinking}</div>}
+      </div>
+    </details>
+  );
+}
+
 export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
   const {
     messages,
@@ -162,6 +198,12 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                 <div className="msg-user-text">{m.content}</div>
               ) : (
                 <>
+                  {(m.toolCalls?.length || m.thinking) && (
+                    <ThoughtSteps
+                      steps={(m.toolCalls ?? []).map((t) => ({ tool: t.tool, args: t.args }))}
+                      thinking={m.thinking}
+                    />
+                  )}
                   <div className="msg-assistant-text md">
                     {sources.length > 0 ? (
                       <MessageContent content={m.content} sources={sources} />
@@ -188,10 +230,15 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
         })}
         {stream.streaming && (
           <div className="msg msg-assistant">
-            <div className="msg-assistant-text md">
-              {stream.streamContent || <span className="msg-caret" aria-hidden="true" />}
-              {stream.streamContent && <span className="msg-caret" aria-hidden="true" />}
-            </div>
+            {(stream.steps.length > 0 || stream.thinking || !stream.streamContent) && (
+              <ThoughtSteps steps={stream.steps} thinking={stream.thinking} live />
+            )}
+            {stream.streamContent && (
+              <div className="msg-assistant-text md">
+                {stream.streamContent}
+                <span className="msg-caret" aria-hidden="true" />
+              </div>
+            )}
           </div>
         )}
       </div>
