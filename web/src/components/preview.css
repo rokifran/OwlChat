@@ -1,5 +1,8 @@
+/* Panel pratinjau — halaman dokumen ala Word/LibreOffice: kertas di atas
+   latar abu, plus zoom. Semua token Parasti. */
+
 .preview {
-  width: 380px;
+  width: 440px;
   flex-shrink: 0;
   border-left: 1px solid var(--border-color);
   background: var(--bg-secondary);
@@ -16,6 +19,7 @@
   height: var(--topbar-height);
   padding: 0 var(--space-3);
   border-bottom: 1px solid var(--border-color);
+  flex-shrink: 0;
 }
 
 .preview-name {
@@ -32,6 +36,7 @@
   display: flex;
   gap: var(--space-1);
   flex-shrink: 0;
+  align-items: center;
 }
 
 .preview-btn {
@@ -50,53 +55,140 @@
   justify-content: center;
 }
 
-.preview-btn:hover {
+.preview-btn:hover:not(:disabled) {
   background: var(--bg-hover);
 }
 
+.preview-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Kontrol zoom */
+.preview-zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.preview-zoom .preview-btn {
+  border: none;
+  border-radius: 0;
+  height: 36px;
+  min-width: 32px;
+  font-size: var(--fs-md);
+}
+
+.preview-zoom-value {
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-family: var(--font-mono);
+  min-width: 44px;
+  height: 36px;
+  cursor: pointer;
+}
+
+.preview-zoom-value:hover {
+  color: var(--text-primary);
+  background: var(--hover-tint);
+}
+
+/* Latar abu di belakang kertas (ala Word) */
 .preview-body {
   flex: 1;
   overflow: auto;
-  padding: var(--space-3);
+  padding: var(--space-4);
+  min-height: 0;
+}
+
+.preview-paper-bg {
+  background: var(--bg-tertiary);
+}
+
+.preview-scaler {
+  transform-origin: top left;
+  transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+/* Kertas A4 ala document editor — satu halaman mengalir (mammoth kehilangan
+   batas halaman; dipahami sebagai pratinjau, bukan pagination piksel). */
+.preview-page {
+  background: var(--bg-input);
+  color: var(--text-primary);
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto;
+  padding: 22mm 20mm;
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border-color);
+  font-size: 12pt;
+  line-height: 1.6;
 }
 
 .preview-frame {
   width: 100%;
-  height: 100%;
+  height: calc(297mm * 1.2);
   border: none;
-  background: var(--bg-elevated);
+  background: var(--bg-input);
+  box-shadow: var(--shadow-lg);
 }
 
-.preview-html {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  padding: var(--space-4);
-  font-size: var(--fs-base);
-  color: var(--text-primary);
+/* Isi dokumen hasil mammoth */
+.preview-doc h1,
+.preview-doc h2,
+.preview-doc h3 {
+  font-family: var(--font-display);
+  margin: 0 0 var(--space-3);
+  text-align: center;
+  line-height: var(--lh-snug);
 }
 
-.preview-html h1,
-.preview-html h2,
-.preview-html h3 {
-  margin-top: var(--space-4);
+.preview-doc h1 {
+  font-size: 16pt;
 }
 
-.preview-html table {
+.preview-doc h2 {
+  font-size: 13pt;
+}
+
+.preview-doc p {
+  margin: 0 0 var(--space-3);
+}
+
+.preview-doc table {
   border-collapse: collapse;
   margin: var(--space-3) 0;
+  width: 100%;
 }
 
-.preview-html td,
-.preview-html th {
+.preview-doc td,
+.preview-doc th {
   border: 1px solid var(--border-color);
   padding: var(--space-1) var(--space-2);
 }
 
+.preview-doc img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 auto var(--space-3);
+}
+
+.preview-doc a {
+  color: var(--link-color);
+}
+
+/* Tabel xlsx */
 .preview-table {
   border-collapse: collapse;
   font-size: var(--fs-xs);
-  background: var(--bg-elevated);
+  background: var(--bg-input);
 }
 
 .preview-table td {

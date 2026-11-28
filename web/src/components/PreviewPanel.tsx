@@ -30,6 +30,10 @@ async function toTable(file: PreviewFile): Promise<string[][]> {
   return XLSX.utils.sheet_to_json(ws, { header: 1, raw: false }) as string[][];
 }
 
+const ZOOM_MIN = 0.4;
+const ZOOM_MAX = 3;
+const ZOOM_STEP = 0.2;
+
 export default function PreviewPanel({
   file,
   onClose,
@@ -40,11 +44,13 @@ export default function PreviewPanel({
   const [html, setHtml] = useState<string | null>(null);
   const [rows, setRows] = useState<string[][] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
 
   useEffect(() => {
     setHtml(null);
     setRows(null);
     setError(null);
+    setZoom(1);
     if (!file) return;
     const ext = file.name.toLowerCase().split('.').pop() ?? '';
     if (ext === 'pdf') return; // via iframe
@@ -64,6 +70,7 @@ export default function PreviewPanel({
 
   if (!file) return null;
   const ext = file.name.toLowerCase().split('.').pop() ?? '';
+  const isDoc = ext === 'docx' || ext === 'pdf';
 
   return (
     <aside className="preview">
@@ -72,6 +79,33 @@ export default function PreviewPanel({
           {file.name}
         </span>
         <div className="preview-actions">
+          {error === null && (
+            <div className="preview-zoom" role="group" aria-label="Zoom pratinjau">
+              <button
+                className="preview-btn"
+                aria-label="Perkecil"
+                disabled={zoom <= ZOOM_MIN}
+                onClick={() => setZoom((z) => Math.max(ZOOM_MIN, +(z - ZOOM_STEP).toFixed(2)))}
+              >
+                −
+              </button>
+              <button
+                className="preview-zoom-value"
+                title="Kembalikan ke 100%"
+                onClick={() => setZoom(1)}
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <button
+                className="preview-btn"
+                aria-label="Perbesar"
+                disabled={zoom >= ZOOM_MAX}
+                onClick={() => setZoom((z) => Math.min(ZOOM_MAX, +(z + ZOOM_STEP).toFixed(2)))}
+              >
+                +
+              </button>
+            </div>
+          )}
           <a
             className="preview-btn"
             href={`/api/files/${file.id}/download`}
@@ -84,24 +118,41 @@ export default function PreviewPanel({
           </button>
         </div>
       </header>
-      <div className="preview-body">
+      <div className={`preview-body${isDoc ? ' preview-paper-bg' : ''}`}>
         {error && <p className="preview-error">{error}</p>}
         {!error && ext === 'pdf' && (
-          <iframe title={file.name} src={`/api/files/${file.id}/content`} className="preview-frame" />
+          <div className="preview-scaler" style={{ transform: `scale(${zoom})` }}>
+            <iframe
+              title={file.name}
+              src={`/api/files/${file.id}/content`}
+              className="preview-frame"
+            />
+          </div>
         )}
-        {!error && html !== null && <div className="preview-html" dangerouslySetInnerHTML={{ __html: html }} />}
+        {!error && html !== null && (
+          <div
+            className="preview-scaler"
+            style={{ transform: `scale(${zoom})`, width: `${100 / zoom}%` }}
+          >
+            <div className="preview-page">
+              <div className="preview-doc" dangerouslySetInnerHTML={{ __html: html }} />
+            </div>
+          </div>
+        )}
         {!error && rows !== null && (
-          <table className="preview-table">
-            <tbody>
-              {rows.slice(0, 200).map((row, i) => (
-                <tr key={i}>
-                  {row.map((cell, j) => (
-                    <td key={j}>{cell}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="preview-scaler" style={{ transform: `scale(${zoom})` }}>
+            <table className="preview-table">
+              <tbody>
+                {rows.slice(0, 200).map((row, i) => (
+                  <tr key={i}>
+                    {row.map((cell, j) => (
+                      <td key={j}>{cell}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         {!error && html === null && rows === null && ext !== 'pdf' && (
           <p className="preview-loading">Memuat…</p>

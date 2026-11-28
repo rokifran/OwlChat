@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -45,13 +46,27 @@ async def list_tools() -> list[Tool]:
     return TOOLS
 
 
+def _normalize_paths(args: dict) -> dict:
+    """Path relatif dari LLM dipindahkan ke folder data user (isolasi & konsistensi)."""
+    import os
+
+    user_dir = os.environ.get("OWLCHAT_USER_DATA_DIR")
+    if not user_dir:
+        return args
+    for key in ("path", "output_path"):
+        v = args.get(key)
+        if isinstance(v, str) and v and not os.path.isabs(v):
+            args[key] = os.path.join(user_dir, v)
+    return args
+
+
 @app.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     handler = HANDLERS.get(name)
     if handler is None:
         return [TextContent(type="text", text=f"Tool tidak dikenal: {name}")]
     try:
-        result = handler(arguments)
+        result = handler(_normalize_paths(dict(arguments)))
     except Exception as exc:  # noqa: BLE001 — balas error, jangan crash server
         return [TextContent(type="text", text=f"ERROR: {exc}")]
     if isinstance(result, str):

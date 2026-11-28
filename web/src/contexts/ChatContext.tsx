@@ -238,6 +238,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             content: full,
             model: finalModel,
             usage,
+            files: doneFiles,
             createdAt: new Date().toISOString(),
           },
         ]);
