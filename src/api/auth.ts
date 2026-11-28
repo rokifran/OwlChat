@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { setCookie } from 'hono/cookie';
 import db from '../lib/db.js';
-import { verifyPassword, issueToken, checkRate } from '../lib/auth.js';
+import { hashPassword, verifyPassword, issueToken, checkRate } from '../lib/auth.js';
 import { requireAuth, getAuthUser } from './middleware.js';
 
 const auth = new Hono();
@@ -63,6 +63,28 @@ auth.post('/register', requireAuth, (c) => {
   const u = getAuthUser(c)!;
   if (!u.isAdmin) return c.json({ error: 'Tidak ditemukan' }, 404);
   return c.json({ error: 'Gunakan /api/admin/users' }, 400);
+});
+
+auth.post('/password', async (c) => {
+  const u = getAuthUser(c);
+  if (!u) return c.json({ error: 'Tidak terautentikasi' }, 401);
+  const body = await c.req
+    .json<{ passwordLama?: string; passwordBaru?: string }>()
+    .catch(() => null);
+  if (!body?.passwordLama || !body?.passwordBaru || body.passwordBaru.length < 6) {
+    return c.json({ error: 'Password baru minimal 6 karakter' }, 400);
+  }
+  const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(u.id) as
+    | { password_hash: string }
+    | undefined;
+  if (!row || !verifyPassword(body.passwordLama, row.password_hash)) {
+    return c.json({ error: 'Password lama salah' }, 403);
+  }
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
+    hashPassword(body.passwordBaru),
+    u.id
+  );
+  return c.json({ ok: true });
 });
 
 export default auth;

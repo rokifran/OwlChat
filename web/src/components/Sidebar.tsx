@@ -6,10 +6,12 @@ export default function Sidebar({
   onClose,
   page,
   setPage,
+  themeButton,
 }: {
   onClose?: () => void;
   page: 'chat' | 'usage' | 'admin';
   setPage: (p: 'chat' | 'usage' | 'admin') => void;
+  themeButton?: React.ReactNode;
 }) {
   const { user, logout } = useAuth();
   const { chats, activeChatId, openChat, newChat, deleteChat } = useChat();
@@ -19,6 +21,8 @@ export default function Sidebar({
       <div className="sidebar-brand">
         <span aria-hidden="true">🦉</span>
         <span className="sidebar-name">OwlChat</span>
+        <span className="sidebar-brand-spacer" />
+        {themeButton}
       </div>
       <button className="sidebar-new" onClick={newChat}>
         + Chat baru

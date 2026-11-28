@@ -33,6 +33,32 @@
   padding: var(--space-2);
 }
 
+.sidebar-brand-spacer {
+  flex: 1;
+}
+
+.theme-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: var(--fs-md);
+  height: var(--touch-target);
+  width: var(--touch-target);
+  border-radius: var(--radius-full);
+  color: var(--text-primary);
+}
+
+.theme-btn:hover {
+  background: var(--hover-tint);
+}
+
+.theme-corner {
+  position: fixed;
+  top: var(--space-3);
+  right: var(--space-3);
+  z-index: var(--z-dialog);
+}
+
 .sidebar-new {
   height: var(--touch-target);
   border: 1px solid var(--border-color);
