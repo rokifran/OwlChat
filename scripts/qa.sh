@@ -41,10 +41,17 @@ curl -s -o /dev/null -w "%{http_code}" "$H/api/chats/$C" -H "Authorization: Bear
 # admin API diproteksi
 curl -s -o /dev/null -w "%{http_code}" "$H/api/admin/users" -H "Authorization: Bearer $T" | grep -q 200 && ok "admin API (admin)" || fail "admin API"
 # kuota: isi pemakaian palsu jauh di atas batas → chat/stream harus 402
+# (tanggal memakai tz Asia/Jakarta, sama seperti src/lib/quota.ts — UTC bisa
+#  beda hari saat malam WIB)
 python3 - "$TMPQA/data/owlchat.db" <<'EOF'
 import sqlite3, sys
+from datetime import datetime, timezone, timedelta
+jakarta = datetime.now(timezone(timedelta(hours=7))).strftime('%Y-%m-%d')
 db = sqlite3.connect(sys.argv[1])
-db.execute("INSERT INTO usage_daily (user_id, day, model, prompt_tokens, completion_tokens, cost_usd) VALUES (1, date('now'), 'uji', 1000, 1000, 99.0)")
+db.execute(
+    "INSERT INTO usage_daily (user_id, day, model, prompt_tokens, completion_tokens, cost_usd) VALUES (1, ?, 'uji', 1000, 1000, 99.0)",
+    (jakarta,),
+)
 db.commit()
 EOF
 curl -s -o /dev/null -X PUT "$H/api/admin/users/1/limits" -H "Authorization: Bearer $T" -H 'Content-Type: application/json' -d '{"daily":1}'
