@@ -133,6 +133,73 @@ export default function PreviewPanel({
     clone.setAttribute('width', String(w));
     clone.setAttribute('height', String(h));
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    // Mermaid menyimpan warna di blok <style> CSS — viewer eksternal
+    // (Gwenview/QtSvg) tidak mendukungnya. Inline-kan ke atribut elemen.
+    const styleEl = clone.querySelector('style');
+    if (styleEl) {
+      const css = styleEl.textContent ?? '';
+      for (const rule of css.split('}')) {
+        const [sel, body] = rule.split('{');
+        if (!sel || !body) continue;
+        for (const selector of sel.split(',')) {
+          const target = selector.trim();
+          if (!target) continue;
+          let elements: Element[];
+          try {
+            elements = Array.from(clone.querySelectorAll(target));
+          } catch {
+            continue; // selector pseudo-class dsb.
+          }
+          for (const el of elements) {
+            for (const decl of body.split(';')) {
+              const idx = decl.indexOf(':');
+              if (idx < 0) continue;
+              const prop = decl.slice(0, idx).trim();
+              const value = decl.slice(idx + 1).replace(/!important/g, '').trim();
+              // hanya properti presentasi yang dipahami semua viewer
+              if (['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'font-family', 'font-size', 'font-weight', 'text-anchor'].includes(prop) && value) {
+                el.setAttribute(prop, value);
+              }
+            }
+          }
+        }
+      }
+      styleEl.remove();
+    }
+    // Buang !important dari atribut style inline (invalid di beberapa parser).
+    for (const el of Array.from(clone.querySelectorAll('[style]'))) {
+      const s = el.getAttribute('style') ?? '';
+      if (s.includes('!important')) el.setAttribute('style', s.replace(/\s*!important/g, ''));
+    }
+    // Sisa foreignObject (label HTML) → ganti dengan <text> SVG asli.
+    const NS = 'http://www.w3.org/2000/svg';
+    for (const fo of Array.from(clone.querySelectorAll('foreignObject'))) {
+      const div = fo.querySelector('div');
+      const w = Number(fo.getAttribute('width') ?? 0);
+      const h = Number(fo.getAttribute('height') ?? 0);
+      const raw = (div?.innerHTML ?? '')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+      const colorMatch = (div?.getAttribute('style') ?? '').match(/color:\s*([^;!]+)/);
+      const parentG = fo.parentElement;
+      const t = document.createElementNS(NS, 'text');
+      t.setAttribute('x', String(w / 2));
+      t.setAttribute('y', String(h / 2 + 5));
+      t.setAttribute('text-anchor', 'middle');
+      if (colorMatch?.[1]) t.setAttribute('fill', colorMatch[1].trim());
+      const fam = parentG?.getAttribute('font-family');
+      if (fam) t.setAttribute('font-family', fam);
+      const lines = raw.split('\n').filter((l) => l.trim());
+      lines.forEach((l, i) => {
+        const tspan = document.createElementNS(NS, 'tspan');
+        tspan.setAttribute('x', String(w / 2));
+        tspan.setAttribute('dy', i === 0 ? '0' : '1.2em');
+        tspan.textContent = l.trim();
+        t.appendChild(tspan);
+      });
+      fo.replaceWith(t);
+    }
     return new XMLSerializer().serializeToString(clone);
   }
 
