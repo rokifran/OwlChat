@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useChat, EFFORTS } from '../contexts/ChatContext';
+import { useChat } from '../contexts/ChatContext';
+import EffortSelect from './EffortSelect';
 import Markdown from './Markdown';
 import './chat.css';
 
@@ -90,8 +91,6 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     models,
     model,
     setModel,
-    effort,
-    setEffort,
     quotaWarning,
     quotaBlocked,
     dismissQuotaWarning,
@@ -142,19 +141,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
             </option>
           ))}
         </select>
-        <select
-          className="chat-model chat-effort"
-          value={effort}
-          onChange={(e) => setEffort(e.target.value as typeof effort)}
-          aria-label="Effort reasoning"
-          title="Seberapa dalam model berpikir (reasoning effort)"
-        >
-          {EFFORTS.map((e) => (
-            <option key={e.value} value={e.value}>
-              {e.icon} {e.label}
-            </option>
-          ))}
-        </select>
+        <EffortSelect />
       </header>
       {quotaBlocked && (
         <div className="chat-banner chat-banner-blocked" role="alert">
