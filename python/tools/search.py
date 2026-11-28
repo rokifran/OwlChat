@@ -6,31 +6,25 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from pathlib import Path
 
 from mcp.types import Tool
+
+from tools.web_read import extract_text
 
 try:
     import httpx
 except ImportError:  # pragma: no cover
     httpx = None  # type: ignore[assignment]
 
-TAG_RE = re.compile(r"<[^>]+>")
-
 
 def _fetch_text(client: "httpx.Client", url: str) -> str:
-    """Ambil halaman, buang tag HTML, kembalikan teks ringkas."""
+    """Ambil halaman, ekstrak teks utama, kembalikan ringkasan."""
     try:
         r = client.get(url, timeout=15.0, follow_redirects=True)
         ct = r.headers.get("content-type", "")
-        if "html" in ct:
-            html = r.text
-            html = re.sub(r"<(script|style)[\s\S]*?</\1>", " ", html, flags=re.I)
-            text = TAG_RE.sub(" ", html)
-            text = re.sub(r"\s+", " ", text).strip()
-            return text[:4000]
-        return r.text[:4000]
+        text = extract_text(r.text) if "html" in ct else r.text.strip()
+        return text[:4000]
     except Exception as exc:  # noqa: BLE001
         return f"(gagal mengambil: {exc})"
 
