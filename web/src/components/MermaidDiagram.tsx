@@ -63,19 +63,22 @@ export default function MermaidDiagram({ code, className }: { code: string; clas
       const mermaid = (await import('mermaid')).default;
       const attempts = [code, sanitizeMermaid(code)];
       for (let attempt = 0; attempt < attempts.length; attempt++) {
+        const id = `mermaid-${Date.now()}-${seq++}`;
         try {
           mermaid.initialize({
             startOnLoad: false,
             securityLevel: 'strict',
+            suppressErrorRendering: true, // jangan sisipkan div error mermaid ke DOM
             theme: theme === 'dark' ? 'dark' : 'default',
           });
-          const id = `mermaid-${Date.now()}-${seq++}`;
           const { svg } = await mermaid.render(id, attempts[attempt]!.trim());
           if (cancelled) return;
           if (ref.current) ref.current.innerHTML = svg;
           setError(null);
           return;
         } catch (e) {
+          // mermaid meninggalkan elemen error (id berawalan 'd') — bersihkan
+          document.getElementById(`d${id}`)?.remove();
           if (attempt === attempts.length - 1 && !cancelled) {
             setError(e instanceof Error ? e.message : String(e));
           }
