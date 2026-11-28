@@ -1,0 +1,68 @@
+"""Server MCP stdio OwlChat — tool bawaan dokumen, markdown, spreadsheet.
+
+Dijalankan Node sebagai child process: `python3 tools_server.py`.
+Path file TIDAK diterima dari LLM; Node memvalidasi kepemilikan file dan
+meneruskan path absolut milik user session lewat argumen tool.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+from mcp.server import Server
+from mcp.server.stdio import stdio_server
+from mcp.types import TextContent, Tool
+
+from tools.documents import DOCS_TOOL, handle_documents
+from tools.markdown import MD_TOOL, handle_markdown
+from tools.spreadsheet import XLSX_TOOL, handle_spreadsheet
+
+MAX_OUTPUT = 60_000  # karakter yang dikembalikan ke LLM
+
+app = Server("owlchat-tools")
+
+TOOLS: list[Tool] = [DOCS_TOOL, MD_TOOL, XLSX_TOOL]
+
+HANDLERS = {
+    "modifikasi_dokumen": handle_documents,
+    "markdown": handle_markdown,
+    "spreadsheet": handle_spreadsheet,
+}
+
+
+def clamp(text: str) -> str:
+    if len(text) <= MAX_OUTPUT:
+        return text
+    return text[:MAX_OUTPUT] + f"\n\n…[dipotong; total {len(text)} karakter]"
+
+
+@app.list_tools()
+async def list_tools() -> list[Tool]:
+    return TOOLS
+
+
+@app.call_tool()
+async def call_tool(name: str, arguments: dict) -> list[TextContent]:
+    handler = HANDLERS.get(name)
+    if handler is None:
+        return [TextContent(type="text", text=f"Tool tidak dikenal: {name}")]
+    try:
+        result = handler(arguments)
+    except Exception as exc:  # noqa: BLE001 — balas error, jangan crash server
+        return [TextContent(type="text", text=f"ERROR: {exc}")]
+    if isinstance(result, str):
+        return [TextContent(type="text", text=clamp(result))]
+    return [TextContent(type="text", text=clamp(json.dumps(result, ensure_ascii=False)))]
+
+
+async def main() -> None:
+    # Pastikan working dir = folder python/ agar import tools/ jalan.
+    Path(__file__).parent  # noqa: B018
+    async with stdio_server() as (read_stream, write_stream):
+        await app.run(read_stream, write_stream, app.create_initialization_options())
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -1,11 +1,17 @@
-// POST /api/chat/stream — proxy SSE ke 9Router dengan stream_options.include_usage.
-// Chunk terakhir upstream membawa `usage` + nama model asli (terverifikasi 2026-11-28).
+// POST /api/chat/stream — agent loop SSE ke 9Router.
+// - stream_options.include_usage → usage + nama model asli di chunk terakhir.
+// - Tool bawaan via MCP (python/tools_server.py); LLM meminta tool → Node
+//   eksekusi → hasil dikirim kembali → lanjut sampai jawaban final.
+// - Pintu kuota dicek sebelum request pertama; usage tiap iterasi dicatat.
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
+import path from 'node:path';
+import fs from 'node:fs';
 import db from '../lib/db.js';
 import { config } from '../lib/config.js';
 import { requireAuth } from './middleware.js';
 import { checkQuota, recordUsage } from '../lib/quota.js';
+import { listMcpTools, callMcpTool } from '../lib/mcp.js';
 
 const chat = new Hono();
 chat.use('*', requireAuth);
@@ -19,19 +25,32 @@ interface ChatRow {
 interface Usage {
   prompt_tokens?: number;
   completion_tokens?: number;
-  total_tokens?: number;
+}
+
+interface ToolCallDelta {
+  index: number;
+  id?: string;
+  function?: { name?: string; arguments?: string };
+}
+
+interface ToolCall {
+  id: string;
+  type: 'function';
+  function: { name: string; arguments: string };
 }
 
 interface UpstreamChunk {
   model?: string;
-  choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
+  choices?: { delta?: { content?: string | null; tool_calls?: ToolCallDelta[] }; finish_reason?: string | null }[];
   usage?: Usage | null;
 }
+
+const MAX_ITERATIONS = 6;
 
 chat.post('/stream', async (c) => {
   const user = c.get('user');
   const body = await c.req
-    .json<{ chatId?: number; model?: string; content?: string }>()
+    .json<{ chatId?: number; model?: string; content?: string; fileIds?: number[] }>()
     .catch(() => null);
   if (!body?.chatId || !body?.content?.trim()) {
     return c.json({ error: 'chatId dan content wajib' }, 400);
@@ -57,52 +76,74 @@ chat.post('/stream', async (c) => {
   const model = body.model || config.defaultModel;
   const userContent = body.content.trim();
 
-  // Simpan pesan user.
-  db.prepare('INSERT INTO messages (chat_id, role, content) VALUES (?, ?, ?)').run(
-    row.id,
-    'user',
-    userContent
-  );
+  // Simpan pesan user + lampiran.
+  db.prepare(
+    'INSERT INTO messages (chat_id, role, content, file_ids) VALUES (?, ?, ?, ?)'
+  ).run(row.id, 'user', userContent, body.fileIds?.length ? JSON.stringify(body.fileIds) : null);
 
   // Judul otomatis dari pesan pertama.
   if (row.title === 'Chat baru') {
-    db.prepare('UPDATE chats SET title = ?, updated_at = datetime(\'now\') WHERE id = ?').run(
-      userContent.slice(0, 60),
-      row.id
-    );
-  } else {
-    db.prepare('UPDATE chats SET updated_at = datetime(\'now\') WHERE id = ?').run(row.id);
+    db.prepare('UPDATE chats SET title = ? WHERE id = ?').run(userContent.slice(0, 60), row.id);
   }
+  db.prepare('UPDATE chats SET updated_at = datetime(\'now\') WHERE id = ?').run(row.id);
 
-  // Susun riwayat untuk LLM.
+  // Riwayat untuk LLM.
   const history = (
     db
-      .prepare("SELECT role, content FROM messages WHERE chat_id = ? AND role IN ('user','assistant') ORDER BY id")
+      .prepare(
+        "SELECT role, content FROM messages WHERE chat_id = ? AND role IN ('user','assistant') ORDER BY id"
+      )
       .all(row.id) as { role: string; content: string }[]
   ).map((m) => ({ role: m.role, content: m.content }));
 
-  const upstream = await fetch(`${config.routerBaseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${config.routerApiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      messages: history,
-      stream: true,
-      stream_options: { include_usage: true },
-    }),
-  });
+  // Resolusi file milik user → path absolut (isolasinya di sini).
+  const attachedFiles: { name: string; absPath: string }[] = [];
+  if (body.fileIds?.length) {
+    const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
+    for (const id of body.fileIds) {
+      const f = db
+        .prepare('SELECT name, path FROM files WHERE id = ? AND user_id = ?')
+        .get(id, user.id) as { name: string; path: string } | undefined;
+      if (f) attachedFiles.push({ name: f.name, absPath: path.join(base, 'files', f.path) });
+    }
+  }
 
-  if (!upstream.ok || !upstream.body) {
-    const detail = await upstream.text().catch(() => '');
-    console.error(`router error ${upstream.status}: ${detail.slice(0, 500)}`);
-    return c.json(
-      { error: `Provider error (${upstream.status})`, detail: detail.slice(0, 300) },
-      502
+  // Tool bawaan dari MCP server.
+  let tools: { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }[] = [];
+  try {
+    const mcpTools = await listMcpTools();
+    tools = mcpTools.map((t) => ({
+      type: 'function' as const,
+      function: {
+        name: t.name,
+        description: t.description ?? '',
+        parameters: t.inputSchema,
+      },
+    }));
+  } catch (err) {
+    console.error('MCP list tools gagal:', err);
+  }
+
+  const systemParts = [
+    'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user.',
+    'Untuk file (PDF/DOCX/XLSX), gunakan tool modifikasi_dokumen/spreadsheet — path sudah tersedia di bawah, jangan mengarang path lain.',
+    'Hasil file yang kamu buat harus disimpan dengan ekstensi yang sama seperti asalnya, di folder yang sama.',
+  ];
+  if (attachedFiles.length > 0) {
+    systemParts.push(
+      'File milik user pada pesan ini:',
+      ...attachedFiles.map((f) => `- ${f.name}: ${f.absPath}`),
+      'Setelah tool membuat/ mengubah file, sebut nama file hasilnya pada jawaban dengan format [[file:<nama>]] supaya panel pratinjau menampilkannya.'
     );
   }
+  if (tools.length > 0) {
+    systemParts.push('Tool tersedia: ' + tools.map((t) => t.function.name).join(', ') + '.');
+  }
+
+  const messages: Record<string, unknown>[] = [
+    { role: 'system', content: systemParts.join('\n') },
+    ...history,
+  ];
 
   // Peringatan 80% dikirim sebagai header respons streaming.
   if (quota.warnings.length > 0) {
@@ -110,55 +151,203 @@ chat.post('/stream', async (c) => {
   }
 
   return streamSSE(c, async (s) => {
-    let full = '';
-    let usage: Usage | null = null;
+    const allUsage: Required<Pick<Usage, 'prompt_tokens' | 'completion_tokens'>> = {
+      prompt_tokens: 0,
+      completion_tokens: 0,
+    };
     let actualModel = model;
+    const toolTrace: { tool: string; summary: string }[] = [];
+    const createdPaths: string[] = [];
+    let full = '';
 
-    s.writeSSE({ event: 'start', data: JSON.stringify({ model }) });
+    for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
+      const upstream = await fetch(`${config.routerBaseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${config.routerApiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          ...(tools.length > 0 ? { tools } : {}),
+          stream: true,
+          stream_options: { include_usage: true },
+        }),
+      });
 
-    const reader = upstream.body!.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith('data:')) continue;
-        const data = trimmed.slice(5).trim();
-        if (data === '[DONE]') continue;
-        let chunk: UpstreamChunk;
+      if (!upstream.ok || !upstream.body) {
+        const detail = await upstream.text().catch(() => '');
+        console.error(`router error ${upstream.status}: ${detail.slice(0, 500)}`);
+        await s.writeSSE({
+          event: 'error',
+          data: JSON.stringify({ error: `Provider error (${upstream.status})` }),
+        });
+        return;
+      }
+
+      const reader = upstream.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let iterContent = '';
+      let usage: Usage | null = null;
+      const toolCalls = new Map<number, ToolCall>();
+
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const data = trimmed.slice(5).trim();
+          if (data === '[DONE]') continue;
+          let chunk: UpstreamChunk;
+          try {
+            chunk = JSON.parse(data) as UpstreamChunk;
+          } catch {
+            continue;
+          }
+          if (chunk.usage) usage = chunk.usage;
+          if (chunk.model) actualModel = chunk.model;
+          const delta = chunk.choices?.[0]?.delta;
+          if (delta?.content) {
+            iterContent += delta.content;
+            await s.writeSSE({ event: 'delta', data: JSON.stringify({ content: delta.content }) });
+          }
+          if (delta?.tool_calls) {
+            for (const tc of delta.tool_calls) {
+              const existing = toolCalls.get(tc.index);
+              if (!existing) {
+                toolCalls.set(tc.index, {
+                  id: tc.id ?? `call_${tc.index}`,
+                  type: 'function',
+                  function: {
+                    name: tc.function?.name ?? '',
+                    arguments: tc.function?.arguments ?? '',
+                  },
+                });
+              } else {
+                if (tc.id) existing.id = tc.id;
+                if (tc.function?.name) existing.function.name += tc.function.name;
+                if (tc.function?.arguments) existing.function.arguments += tc.function.arguments;
+              }
+            }
+          }
+        }
+      }
+
+      if (usage) {
+        allUsage.prompt_tokens += usage.prompt_tokens ?? 0;
+        allUsage.completion_tokens += usage.completion_tokens ?? 0;
+        recordUsage(user.id, actualModel, usage);
+      }
+
+      if (toolCalls.size === 0) {
+        // Jawaban final.
+        full = iterContent;
+        break;
+      }
+
+      // Ada tool_calls: simpan asisten + hasil tool, lalu iterasi lagi.
+      full = iterContent;
+      const calls = [...toolCalls.values()];
+      messages.push({
+        role: 'assistant',
+        content: iterContent || null,
+        tool_calls: calls,
+      });
+      for (const call of calls) {
+        await s.writeSSE({
+          event: 'tool',
+          data: JSON.stringify({ tool: call.function.name }),
+        });
+        let result: string;
         try {
-          chunk = JSON.parse(data) as UpstreamChunk;
-        } catch {
-          continue;
+          const args = JSON.parse(call.function.arguments || '{}') as Record<string, unknown>;
+          result = await callMcpTool(call.function.name, args);
+          const absMatch = result.match(/"hasil":\s*"([^"]+)"/);
+          if (absMatch?.[1]) {
+            toolTrace.push({ tool: call.function.name, summary: `→ ${absMatch[1]}` });
+            createdPaths.push(absMatch[1]);
+          } else {
+            toolTrace.push({ tool: call.function.name, summary: `(${result.length} byte)` });
+          }
+        } catch (err) {
+          result = `ERROR: ${err instanceof Error ? err.message : String(err)}`;
+          toolTrace.push({ tool: call.function.name, summary: 'error' });
         }
-        if (chunk.usage) usage = chunk.usage;
-        if (chunk.model) actualModel = chunk.model;
-        const delta = chunk.choices?.[0]?.delta?.content;
-        if (delta) {
-          full += delta;
-          await s.writeSSE({ event: 'delta', data: JSON.stringify({ content: delta }) });
-        }
+        messages.push({
+          role: 'tool',
+          tool_call_id: call.id,
+          content: result,
+        });
       }
     }
 
-    // Simpan pesan assistant dengan usage + model asli, lalu catat pemakaian.
-    db.prepare(
-      "INSERT INTO messages (chat_id, role, content, model, usage_json) VALUES (?, 'assistant', ?, ?, ?)"
-    ).run(row.id, full, actualModel, usage ? JSON.stringify(usage) : null);
-    if (usage) {
-      recordUsage(user.id, actualModel, usage);
+    // Simpan pesan assistant dengan usage + model asli + jejak tool.
+    const lastId = db
+      .prepare(
+        "INSERT INTO messages (chat_id, role, content, model, usage_json, tool_calls_json) VALUES (?, 'assistant', ?, ?, ?, ?)"
+      )
+      .run(
+        row.id,
+        full,
+        actualModel,
+        JSON.stringify(allUsage),
+        toolTrace.length ? JSON.stringify(toolTrace) : null
+      );
+
+    // Daftarkan file hasil tool (di dalam folder user) agar bisa dipratinjau/diunduh.
+    const createdFiles: { id: number; name: string }[] = [];
+    if (createdPaths.length > 0) {
+      const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
+      const userDir = path.join(base, 'files', String(user.id));
+      const MIME: Record<string, string> = {
+        '.pdf': 'application/pdf',
+        '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        '.md': 'text/markdown',
+        '.txt': 'text/plain',
+      };
+      const known = new Set(
+        (
+          db.prepare('SELECT path FROM files WHERE user_id = ?').all(user.id) as { path: string }[]
+        ).map((r) => path.resolve(userDir, r.path))
+      );
+      const createdFileIds: number[] = [];
+      for (const p of createdPaths) {
+        if (!path.resolve(p).startsWith(userDir)) continue; // di luar folder user → abaikan
+        if (!fs.existsSync(p)) continue;
+        if (known.has(path.resolve(p))) continue; // sudah terdaftar
+        const rel = path.relative(path.join(base, 'files'), p);
+        const name = path.basename(p);
+        const mime = MIME[path.extname(p).toLowerCase()] ?? 'application/octet-stream';
+        const size = fs.statSync(p).size;
+        const r = db
+          .prepare('INSERT INTO files (user_id, name, mime, size, path) VALUES (?, ?, ?, ?, ?)')
+          .run(user.id, name, mime, size, rel);
+        known.add(path.resolve(p));
+        createdFileIds.push(Number(r.lastInsertRowid));
+        createdFiles.push({ id: Number(r.lastInsertRowid), name });
+      }
+      if (createdFileIds.length > 0) {
+        db.prepare('UPDATE messages SET file_ids = ? WHERE id = ?').run(
+          JSON.stringify(createdFileIds),
+          Number(lastId.lastInsertRowid)
+        );
+      }
     }
 
     await s.writeSSE({
       event: 'done',
       data: JSON.stringify({
         model: actualModel,
-        usage: usage ?? null,
+        usage: allUsage,
+        toolTrace,
+        files: createdFiles,
       }),
     });
   });

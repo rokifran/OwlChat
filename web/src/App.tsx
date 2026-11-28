@@ -1,11 +1,17 @@
 import { useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { ChatProvider } from './contexts/ChatContext';
+import { ChatProvider, useChat } from './contexts/ChatContext';
 import Login from './components/Login';
 import Sidebar from './components/Sidebar';
 import ChatArea from './components/ChatArea';
+import PreviewPanel from './components/PreviewPanel';
 import { UsageView, AdminView } from './components/Usage';
 import './app.css';
+
+function PreviewArea() {
+  const { previewFile, setPreviewFile } = useChat();
+  return <PreviewPanel file={previewFile} onClose={() => setPreviewFile(null)} />;
+}
 
 function Shell() {
   const { user, loading } = useAuth();
@@ -33,6 +39,7 @@ function Shell() {
         {page === 'chat' && <ChatArea onOpenMenu={() => setMenuOpen(true)} />}
         {page === 'usage' && <UsageView />}
         {page === 'admin' && <AdminView />}
+        {page === 'chat' && <PreviewArea />}
       </div>
     </div>
   );

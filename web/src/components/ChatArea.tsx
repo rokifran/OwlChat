@@ -5,15 +5,22 @@ import './chat.css';
 function UsageFooter({
   model,
   usage,
+  toolCalls,
 }: {
   model: string | null;
   usage: { prompt_tokens?: number; completion_tokens?: number } | null;
+  toolCalls?: { tool: string; summary: string }[] | null;
 }) {
-  if (!model && !usage) return null;
+  if (!model && !usage && !toolCalls?.length) return null;
   const inTok = usage?.prompt_tokens ?? null;
   const outTok = usage?.completion_tokens ?? null;
   return (
     <div className="msg-usage">
+      {toolCalls?.map((t, i) => (
+        <span key={i} className="msg-tool">
+          🔧 {t.tool} {t.summary}
+        </span>
+      ))}
       {model && <span className="msg-model">{model}</span>}
       {inTok != null && outTok != null && (
         <span>
@@ -25,9 +32,24 @@ function UsageFooter({
 }
 
 export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
-  const { messages, stream, send, activeChatId, models, model, setModel, quotaWarning, quotaBlocked, dismissQuotaWarning } = useChat();
+  const {
+    messages,
+    stream,
+    send,
+    activeChatId,
+    models,
+    model,
+    setModel,
+    quotaWarning,
+    quotaBlocked,
+    dismissQuotaWarning,
+    pendingFiles,
+    addFiles,
+    removePendingFile,
+  } = useChat();
   const [input, setInput] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
@@ -83,8 +105,10 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
         )}
         {messages.map((m) => (
           <div key={m.id} className={`msg msg-${m.role}`}>
-            <div className="msg-bubble">{m.content}</div>
-            {m.role === 'assistant' && <UsageFooter model={m.model} usage={m.usage} />}
+            <div className="msg-bubble">{m.content.replace(/\[\[file:[^\]]+\]\]/g, '')}</div>
+            {m.role === 'assistant' && (
+              <UsageFooter model={m.model} usage={m.usage} toolCalls={m.toolCalls} />
+            )}
           </div>
         ))}
         {stream.streaming && (
@@ -97,22 +121,56 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
         )}
       </div>
       <form className="chat-inputbar" onSubmit={onSubmit}>
-        <textarea
-          className="chat-input"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              void onSubmit(e);
-            }
-          }}
-          placeholder="Tulis pesan…"
-          rows={1}
-        />
-        <button className="chat-send" disabled={!input.trim() || stream.streaming}>
-          Kirim
-        </button>
+        {pendingFiles.length > 0 && (
+          <div className="chat-files">
+            {pendingFiles.map((f) => (
+              <span key={f.id} className="chat-file-chip">
+                {f.name}
+                <button type="button" aria-label={`Hapus ${f.name}`} onClick={() => removePendingFile(f.id)}>
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="chat-inputrow">
+          <input
+            ref={fileInputRef}
+            type="file"
+            hidden
+            accept=".pdf,.docx,.xlsx,.md,.txt"
+            multiple
+            onChange={(e) => {
+              if (e.target.files?.length) void addFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            className="chat-attach"
+            title="Lampirkan file"
+            aria-label="Lampirkan file"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            📎
+          </button>
+          <textarea
+            className="chat-input"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void onSubmit(e);
+              }
+            }}
+            placeholder="Tulis pesan…"
+            rows={1}
+          />
+          <button className="chat-send" disabled={!input.trim() || stream.streaming}>
+            Kirim
+          </button>
+        </div>
       </form>
     </main>
   );

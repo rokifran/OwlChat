@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from './AuthContext';
+import type { PreviewFile } from '../components/PreviewPanel';
 
 export interface ChatSummary {
   id: number;
@@ -14,6 +15,7 @@ export interface ChatMessage {
   content: string;
   model: string | null;
   usage: { prompt_tokens?: number; completion_tokens?: number } | null;
+  toolCalls?: { tool: string; summary: string }[] | null;
   createdAt: string;
 }
 
@@ -35,6 +37,11 @@ interface ChatState {
   quotaWarning: string | null;
   quotaBlocked: string | null;
   dismissQuotaWarning: () => void;
+  pendingFiles: PreviewFile[];
+  addFiles: (f: FileList) => Promise<void>;
+  removePendingFile: (id: number) => void;
+  previewFile: PreviewFile | null;
+  setPreviewFile: (f: PreviewFile | null) => void;
   refreshChats: () => Promise<void>;
   openChat: (id: number) => Promise<void>;
   newChat: () => void;
@@ -61,6 +68,24 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [model, setModelState] = useState(() => localStorage.getItem('owlchat_model') ?? '');
   const [quotaWarning, setQuotaWarning] = useState<string | null>(null);
   const [quotaBlocked, setQuotaBlocked] = useState<string | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<PreviewFile[]>([]);
+  const [previewFile, setPreviewFile] = useState<PreviewFile | null>(null);
+
+  const addFiles = useCallback(async (list: FileList) => {
+    for (const f of Array.from(list)) {
+      const fd = new FormData();
+      fd.append('file', f);
+      const r = await fetch('/api/files/upload', { method: 'POST', body: fd });
+      if (r.ok) {
+        const d = (await r.json()) as { file: PreviewFile };
+        setPendingFiles((p) => [...p, d.file]);
+      }
+    }
+  }, []);
+
+  const removePendingFile = useCallback((id: number) => {
+    setPendingFiles((p) => p.filter((f) => f.id !== id));
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -146,8 +171,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         const r = await fetch('/api/chat/stream', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chatId, model: model || undefined, content }),
+          body: JSON.stringify({
+            chatId,
+            model: model || undefined,
+            content,
+            fileIds: pendingFiles.map((f) => f.id),
+          }),
         });
+        setPendingFiles([]);
         if (!r.ok || !r.body) {
           const err = (await r.json().catch(() => ({}))) as { error?: string; detail?: string };
           if (r.status === 402) {
@@ -175,6 +206,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         let full = '';
         let finalModel: string | null = null;
         let usage: ChatMessage['usage'] = null;
+        let doneFiles: PreviewFile[] = [];
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -193,6 +225,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             } else if (event === 'done') {
               finalModel = (data.model as string) ?? finalModel;
               usage = (data.usage as ChatMessage['usage']) ?? null;
+              doneFiles = (data.files as PreviewFile[]) ?? [];
             }
           }
         }
@@ -209,11 +242,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         ]);
         if (messages.length === 0) void refreshChats();
         else void refreshChats();
+        // Buka pratinjau otomatis kalau tool menghasilkan file.
+        if (doneFiles.length > 0) setPreviewFile(doneFiles[0]!);
       } finally {
         setStream({ streaming: false, streamContent: '', streamModel: null });
       }
     },
-    [activeChatId, model, refreshChats, stream.streaming]
+    [activeChatId, model, pendingFiles, refreshChats, stream.streaming]
   );
 
   return (
@@ -230,6 +265,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         quotaWarning,
         quotaBlocked,
         dismissQuotaWarning: () => setQuotaWarning(null),
+        pendingFiles,
+        addFiles,
+        removePendingFile,
+        previewFile,
+        setPreviewFile,
         refreshChats,
         openChat,
         newChat,

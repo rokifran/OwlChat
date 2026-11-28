@@ -16,7 +16,9 @@
   },
   "dependencies": {
     "better-sqlite3": "^12.4.1",
-    "hono": "^4.10.7"
+    "hono": "^4.10.7",
+    "mammoth": "^1.13.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
