@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ChatProvider, useChat } from './contexts/ChatContext';
 import { useTheme } from './contexts/ThemeContext';
@@ -23,7 +24,7 @@ function ThemeButton() {
       title={theme === 'light' ? 'Mode gelap' : 'Mode terang'}
       aria-label="Ganti tema"
     >
-      {theme === 'light' ? '🌙' : '☀️'}
+      {theme === 'light' ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />}
     </button>
   );
 }

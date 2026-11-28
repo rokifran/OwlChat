@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { TriangleAlert } from 'lucide-react';
 
 // Default style flowchart ala OwlChat: soft, satu warna per jenis shape,
 // panah netral tegas. Diterapkan otomatis bila kode belum punya classDef.
@@ -191,7 +192,10 @@ export default function MermaidDiagram({
   if (error) {
     return (
       <div className={`mermaid-error${className ? ` ${className}` : ''}`}>
-        <p>⚠️ Diagram mermaid gagal dirender: {error}</p>
+        <p>
+          <TriangleAlert size={14} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> Diagram
+          mermaid gagal dirender: {error}
+        </p>
         <pre>
           <code>{code}</code>
         </pre>

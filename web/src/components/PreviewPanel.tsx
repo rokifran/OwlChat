@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Image as ImageIcon, PenTool, FileText, FileType, File } from 'lucide-react';
 import { docxToHtml, type DocPageStyle } from './docxRender';
 import PdfCanvas from './PdfCanvas';
 import Markdown from './Markdown';
@@ -395,36 +396,36 @@ export default function PreviewPanel({
                 {isDiagram && (
                   <>
                     <button role="menuitem" disabled={!svgEl} onClick={() => { setMenuOpen(false); void downloadPng(); }}>
-                      🖼️ PNG (gambar)
+                      <ImageIcon className="icon" size={15} aria-hidden="true" /> PNG (gambar)
                     </button>
                     <button role="menuitem" disabled={!svgEl} onClick={() => { setMenuOpen(false); void downloadSvg(); }}>
-                      📐 SVG (vektor)
+                      <PenTool className="icon" size={15} aria-hidden="true" /> SVG (vektor)
                     </button>
                   </>
                 )}
                 {ext === 'docx' && (
                   <>
                     <a role="menuitem" href={`/api/files/${file.id}/download`} download={file.name} onClick={() => setMenuOpen(false)}>
-                      📄 DOCX (file asli)
+                      <FileText className="icon" size={15} aria-hidden="true" /> DOCX (file asli)
                     </a>
                     <button role="menuitem" onClick={() => { setMenuOpen(false); void convertAndDownload('pdf'); }}>
-                      📕 PDF (konversi)
+                      <FileType className="icon" size={15} aria-hidden="true" /> PDF (konversi)
                     </button>
                   </>
                 )}
                 {ext === 'pdf' && (
                   <>
                     <a role="menuitem" href={`/api/files/${file.id}/download`} download={file.name} onClick={() => setMenuOpen(false)}>
-                      📕 PDF (file asli)
+                      <FileType className="icon" size={15} aria-hidden="true" /> PDF (file asli)
                     </a>
                     <button role="menuitem" onClick={() => { setMenuOpen(false); void convertAndDownload('docx'); }}>
-                      📄 DOCX (konversi)
+                      <FileText className="icon" size={15} aria-hidden="true" /> DOCX (konversi)
                     </button>
                   </>
                 )}
                 {!isDiagram && ext !== 'docx' && ext !== 'pdf' && (
                   <a role="menuitem" href={`/api/files/${file.id}/download`} download={file.name} onClick={() => setMenuOpen(false)}>
-                    📄 {file.name}
+                    <File className="icon" size={15} aria-hidden="true" /> {file.name}
                   </a>
                 )}
               </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import { useChat, EFFORTS, type Effort } from '../contexts/ChatContext';
 import './effortSelect.css';
 
@@ -92,7 +93,7 @@ export default function EffortSelect() {
             >
               <EffortIcon value={e.value} size={16} />
               <span>{e.label}</span>
-              {e.value === effort && <span className="effort-check" aria-hidden="true">✓</span>}
+              {e.value === effort && <Check className="effort-check" size={14} aria-hidden="true" />}
             </button>
           ))}
         </div>

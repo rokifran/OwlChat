@@ -1,4 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  Wrench,
+  Brain,
+  Menu,
+  Ban,
+  TriangleAlert,
+  FileText,
+  FileSpreadsheet,
+  FileCode,
+  File,
+  ArrowUp,
+} from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
 import EffortSelect from './EffortSelect';
 import Markdown from './Markdown';
@@ -72,11 +84,17 @@ function ThoughtSteps({
       <div className="thought-body">
         {steps.map((s, i) => (
           <div key={i} className="thought-step">
-            <span className="thought-tool">🛠 {s.tool}</span>
+            <span className="thought-tool">
+              <Wrench className="icon" size={13} aria-hidden="true" /> {s.tool}
+            </span>
             {s.args && <code className="thought-args">{s.args}</code>}
           </div>
         ))}
-        {thinking && <div className="thought-thinking">💭 {thinking}</div>}
+        {thinking && (
+          <div className="thought-thinking">
+            <Brain className="icon" size={13} aria-hidden="true" /> {thinking}
+          </div>
+        )}
       </div>
     </details>
   );
@@ -127,7 +145,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     <main className="chat">
       <header className="chat-top">
         <button className="chat-menu" aria-label="Buka menu" onClick={onOpenMenu}>
-          ☰
+          <Menu className="icon" size={18} aria-hidden="true" />
         </button>
         <select
           className="chat-model"
@@ -145,13 +163,17 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
       </header>
       {quotaBlocked && (
         <div className="chat-banner chat-banner-blocked" role="alert">
-          <span>🚫 {quotaBlocked}</span>
+          <span>
+            <Ban className="icon" size={15} aria-hidden="true" /> {quotaBlocked}
+          </span>
           <button onClick={() => window.location.assign('#')}>Lihat pemakaian</button>
         </div>
       )}
       {quotaWarning && !quotaBlocked && (
         <div className="chat-banner chat-banner-warning" role="status">
-          <span>⚠️ Pemakaian mendekati batas ({quotaWarning})</span>
+          <span>
+            <TriangleAlert className="icon" size={15} aria-hidden="true" /> Pemakaian mendekati batas ({quotaWarning})
+          </span>
           <button onClick={dismissQuotaWarning} aria-label="Tutup peringatan">
             ×
           </button>
@@ -183,13 +205,15 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                       onClick={() => setPreviewFile(f)}
                     >
                       <span aria-hidden="true" className="msg-file-icon">
-                        {f.name.toLowerCase().endsWith('.pdf')
-                          ? '📕'
-                          : f.name.toLowerCase().endsWith('.xlsx')
-                            ? '📗'
-                            : f.name.toLowerCase().endsWith('.md')
-                              ? '📘'
-                              : '📄'}
+                        {(() => {
+                          const ext = f.name.toLowerCase().split('.').pop() ?? '';
+                          if (ext === 'pdf') return <FileText size={14} aria-hidden="true" />;
+                          if (ext === 'xlsx' || ext === 'xlsm' || ext === 'xls')
+                            return <FileSpreadsheet size={14} aria-hidden="true" />;
+                          if (ext === 'md' || ext === 'mmd' || ext === 'mermaid')
+                            return <FileCode size={14} aria-hidden="true" />;
+                          return <File size={14} aria-hidden="true" />;
+                        })()}
                       </span>
                       {f.name}
                     </button>
@@ -304,7 +328,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
             disabled={!input.trim() || stream.streaming}
             aria-label="Kirim"
           >
-            ↑
+            <ArrowUp size={18} aria-hidden="true" />
           </button>
         </div>
         <p className="chat-hint">OwlChat bisa keliru — periksa informasi penting.</p>

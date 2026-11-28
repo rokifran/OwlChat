@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Shield, Crown } from 'lucide-react';
 import './usage.css';
 
 export interface Spent {
@@ -214,7 +215,9 @@ export function AdminView() {
 
   return (
     <div className="usage-page">
-      <h2 className="usage-title">👑 Dashboard Admin</h2>
+      <h2 className="usage-title">
+        <Shield className="icon" size={18} aria-hidden="true" /> Dashboard Admin
+      </h2>
       <form className="usage-form" onSubmit={createUser}>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="username" />
         <input value={pass} onChange={(e) => setPass(e.target.value)} placeholder="password" />
@@ -235,7 +238,7 @@ export function AdminView() {
             <tr key={u.id}>
               <td>
                 {u.username}
-                {u.isAdmin && ' 👑'}
+                {u.isAdmin && <Crown className="icon" size={13} aria-hidden="true" style={{ marginLeft: 6, verticalAlign: '-2px' }} />}
               </td>
               <td>{usd(u.spentTotalUsd)}</td>
               <td>

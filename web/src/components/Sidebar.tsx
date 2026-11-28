@@ -1,3 +1,4 @@
+import { SquarePen, MessageCircle, ChartColumn, Shield } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useChat } from '../contexts/ChatContext';
 import './sidebar.css';
@@ -25,7 +26,7 @@ export default function Sidebar({
         {themeButton}
       </div>
       <button className="sidebar-new" onClick={newChat}>
-        <span aria-hidden="true">✏️</span> Chat baru
+        <SquarePen className="icon" size={16} aria-hidden="true" /> Chat baru
       </button>
       <p className="sidebar-label">Riwayat</p>
       <nav className="sidebar-list" aria-label="Riwayat chat">
@@ -57,20 +58,20 @@ export default function Sidebar({
           className={`sidebar-nav-btn${page === 'chat' ? ' active' : ''}`}
           onClick={() => setPage('chat')}
         >
-          💬 Chat
+          <MessageCircle className="icon" size={16} aria-hidden="true" /> Chat
         </button>
         <button
           className={`sidebar-nav-btn${page === 'usage' ? ' active' : ''}`}
           onClick={() => setPage('usage')}
         >
-          📊 Pemakaian
+          <ChartColumn className="icon" size={16} aria-hidden="true" /> Pemakaian
         </button>
         {user?.isAdmin && (
           <button
             className={`sidebar-nav-btn${page === 'admin' ? ' active' : ''}`}
             onClick={() => setPage('admin')}
           >
-            👑 Admin
+            <Shield className="icon" size={16} aria-hidden="true" /> Admin
           </button>
         )}
       </div>
