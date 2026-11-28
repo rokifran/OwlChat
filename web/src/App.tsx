@@ -4,11 +4,13 @@ import { ChatProvider } from './contexts/ChatContext';
 import Login from './components/Login';
 import Sidebar from './components/Sidebar';
 import ChatArea from './components/ChatArea';
+import { UsageView, AdminView } from './components/Usage';
 import './app.css';
 
 function Shell() {
   const { user, loading } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [page, setPage] = useState<'chat' | 'usage' | 'admin'>('chat');
 
   if (loading) {
     return <div className="splash-loading">Memuat…</div>;
@@ -20,15 +22,17 @@ function Shell() {
       {menuOpen && (
         <div className="app-scrim" onClick={() => setMenuOpen(false)}>
           <div className="app-drawer" onClick={(e) => e.stopPropagation()}>
-            <Sidebar onClose={() => setMenuOpen(false)} />
+            <Sidebar onClose={() => setMenuOpen(false)} page={page} setPage={setPage} />
           </div>
         </div>
       )}
       <div className="app-sidebar-desktop">
-        <Sidebar />
+        <Sidebar page={page} setPage={setPage} />
       </div>
       <div className="app-main">
-        <ChatArea onOpenMenu={() => setMenuOpen(true)} />
+        {page === 'chat' && <ChatArea onOpenMenu={() => setMenuOpen(true)} />}
+        {page === 'usage' && <UsageView />}
+        {page === 'admin' && <AdminView />}
       </div>
     </div>
   );

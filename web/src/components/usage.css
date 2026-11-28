@@ -1,0 +1,118 @@
+.usage-page {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-4);
+  max-width: var(--content-max);
+  margin: 0 auto;
+  width: 100%;
+}
+
+.usage-title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--fs-xl);
+  color: var(--text-primary);
+}
+
+.usage-subtitle {
+  margin: var(--space-6) 0 var(--space-3);
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+}
+
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  font-size: var(--fs-sm);
+}
+
+.usage-table th {
+  text-align: left;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  padding: var(--space-2) var(--space-3);
+  font-weight: var(--fw-semibold);
+}
+
+.usage-table td {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.usage-ok {
+  color: var(--text-secondary);
+}
+
+.usage-warn {
+  color: var(--warning);
+  font-weight: var(--fw-semibold);
+}
+
+.usage-over {
+  color: var(--danger);
+  font-weight: var(--fw-semibold);
+}
+
+.usage-form {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+  flex-wrap: wrap;
+}
+
+.usage-form input {
+  flex: 1;
+  min-width: 120px;
+  height: var(--touch-target);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  padding: 0 var(--space-3);
+  font-size: var(--fs-base);
+}
+
+.usage-form button {
+  height: var(--touch-target);
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+.usage-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.usage-actions button {
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.usage-actions button:hover {
+  background: var(--bg-hover);
+}
+
+.usage-error {
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+
+.usage-empty {
+  color: var(--text-tertiary);
+}

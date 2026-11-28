@@ -1,0 +1,150 @@
+import { Hono } from 'hono';
+import db from '../lib/db.js';
+import { hashPassword } from '../lib/auth.js';
+import { requireAdmin, requireAuth } from './middleware.js';
+import { spentFor, limitsFor } from '../lib/quota.js';
+
+const admin = new Hono();
+admin.use('*', requireAuth);
+admin.use('*', requireAdmin);
+
+interface UserRow {
+  id: number;
+  username: string;
+  is_admin: number;
+  is_active: number;
+  created_at: string;
+}
+
+// ---- Manajemen user ----
+admin.get('/users', (c) => {
+  const rows = db
+    .prepare('SELECT id, username, is_admin, is_active, created_at FROM users ORDER BY id')
+    .all() as UserRow[];
+  const spent = (db.prepare('SELECT user_id, SUM(cost_usd) AS total FROM usage_daily GROUP BY user_id').all() as {
+    user_id: number;
+    total: number | null;
+  }[]);
+  const spentMap = new Map(spent.map((s) => [s.user_id, s.total ?? 0]));
+  return c.json({
+    users: rows.map((u) => ({
+      id: u.id,
+      username: u.username,
+      isAdmin: u.is_admin === 1,
+      isActive: u.is_active === 1,
+      createdAt: u.created_at,
+      spentTotalUsd: spentMap.get(u.id) ?? 0,
+    })),
+  });
+});
+
+admin.post('/users', async (c) => {
+  const body = await c.req
+    .json<{ username?: string; password?: string; isAdmin?: boolean }>()
+    .catch(() => null);
+  if (!body?.username?.trim() || !body?.password) {
+    return c.json({ error: 'username dan password wajib' }, 400);
+  }
+  try {
+    const r = db
+      .prepare('INSERT INTO users (username, password_hash, is_admin) VALUES (?, ?, ?)')
+      .run(body.username.trim(), hashPassword(body.password), body.isAdmin ? 1 : 0);
+    return c.json({ user: { id: Number(r.lastInsertRowid), username: body.username.trim() } }, 201);
+  } catch {
+    return c.json({ error: 'Username sudah dipakai' }, 409);
+  }
+});
+
+admin.patch('/users/:id', async (c) => {
+  const id = Number(c.req.param('id'));
+  const target = db.prepare('SELECT id FROM users WHERE id = ?').get(id);
+  if (!target) return c.json({ error: 'Tidak ditemukan' }, 404);
+  const body = await c.req
+    .json<{ isActive?: boolean; password?: string }>()
+    .catch(() => null);
+  if (!body) return c.json({ error: 'Body tidak valid' }, 400);
+  if (body.isActive !== undefined) {
+    db.prepare('UPDATE users SET is_active = ? WHERE id = ?').run(body.isActive ? 1 : 0, id);
+  }
+  if (body.password) {
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(body.password), id);
+  }
+  return c.json({ ok: true });
+});
+
+// ---- Batas kuota ----
+admin.put('/users/:id/limits', async (c) => {
+  const id = Number(c.req.param('id'));
+  const target = db.prepare('SELECT id FROM users WHERE id = ?').get(id);
+  if (!target) return c.json({ error: 'Tidak ditemukan' }, 404);
+  const body = await c.req
+    .json<{ daily?: number | null; weekly?: number | null; monthly?: number | null }>()
+    .catch(() => null);
+  if (!body) return c.json({ error: 'Body tidak valid' }, 400);
+  const set = db.transaction(() => {
+    for (const period of ['daily', 'weekly', 'monthly'] as const) {
+      const v = body[period];
+      if (v === undefined) continue;
+      db.prepare('DELETE FROM quota_limits WHERE user_id = ? AND period = ?').run(id, period);
+      if (v !== null && v > 0) {
+        db.prepare('INSERT INTO quota_limits (user_id, period, limit_usd) VALUES (?, ?, ?)').run(
+          id,
+          period,
+          v
+        );
+      }
+    }
+  });
+  set();
+  return c.json({ ok: true, limits: limitsFor(id) });
+});
+
+admin.get('/users/:id/stats', (c) => {
+  const id = Number(c.req.param('id'));
+  if (!db.prepare('SELECT id FROM users WHERE id = ?').get(id)) {
+    return c.json({ error: 'Tidak ditemukan' }, 404);
+  }
+  const byModel = db
+    .prepare(
+      `SELECT model, SUM(prompt_tokens) AS prompt_tokens, SUM(completion_tokens) AS completion_tokens,
+              SUM(cost_usd) AS cost_usd
+       FROM usage_daily WHERE user_id = ? GROUP BY model ORDER BY cost_usd DESC`
+    )
+    .all(id);
+  return c.json({ spent: spentFor(id), limits: limitsFor(id), byModel });
+});
+
+// ---- Tabel harga model ----
+admin.get('/prices', (c) => {
+  const rows = db
+    .prepare('SELECT model, input_per_million, output_per_million FROM model_prices ORDER BY model')
+    .all();
+  return c.json({ prices: rows });
+});
+
+admin.put('/prices/:model', async (c) => {
+  const model = c.req.param('model');
+  const body = await c.req
+    .json<{ inputPerMillion?: number; outputPerMillion?: number }>()
+    .catch(() => null);
+  if (
+    !body ||
+    typeof body.inputPerMillion !== 'number' ||
+    typeof body.outputPerMillion !== 'number'
+  ) {
+    return c.json({ error: 'inputPerMillion dan outputPerMillion wajib angka' }, 400);
+  }
+  db.prepare(
+    `INSERT INTO model_prices (model, input_per_million, output_per_million) VALUES (?, ?, ?)
+     ON CONFLICT(model) DO UPDATE SET input_per_million = excluded.input_per_million,
+       output_per_million = excluded.output_per_million, updated_at = datetime('now')`
+  ).run(model, body.inputPerMillion, body.outputPerMillion);
+  return c.json({ ok: true });
+});
+
+admin.delete('/prices/:model', (c) => {
+  db.prepare('DELETE FROM model_prices WHERE model = ?').run(c.req.param('model'));
+  return c.json({ ok: true });
+});
+
+export default admin;

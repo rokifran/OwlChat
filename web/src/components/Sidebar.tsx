@@ -2,7 +2,15 @@ import { useAuth } from '../contexts/AuthContext';
 import { useChat } from '../contexts/ChatContext';
 import './sidebar.css';
 
-export default function Sidebar({ onClose }: { onClose?: () => void }) {
+export default function Sidebar({
+  onClose,
+  page,
+  setPage,
+}: {
+  onClose?: () => void;
+  page: 'chat' | 'usage' | 'admin';
+  setPage: (p: 'chat' | 'usage' | 'admin') => void;
+}) {
   const { user, logout } = useAuth();
   const { chats, activeChatId, openChat, newChat, deleteChat } = useChat();
 
@@ -16,23 +24,51 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         + Chat baru
       </button>
       <nav className="sidebar-list" aria-label="Riwayat chat">
-        {chats.map((c) => (
-          <div key={c.id} className={`sidebar-item${c.id === activeChatId ? ' active' : ''}`}>
-            <button className="sidebar-item-btn" onClick={() => void openChat(c.id)}>
-              {c.title}
-            </button>
-            <button
-              className="sidebar-item-del"
-              title="Hapus chat"
-              aria-label={`Hapus ${c.title}`}
-              onClick={() => void deleteChat(c.id)}
-            >
-              ×
-            </button>
-          </div>
-        ))}
-        {chats.length === 0 && <p className="sidebar-empty">Belum ada chat.</p>}
+        {page === 'chat' ? (
+          <>
+            {chats.map((c) => (
+              <div key={c.id} className={`sidebar-item${c.id === activeChatId ? ' active' : ''}`}>
+                <button className="sidebar-item-btn" onClick={() => void openChat(c.id)}>
+                  {c.title}
+                </button>
+                <button
+                  className="sidebar-item-del"
+                  title="Hapus chat"
+                  aria-label={`Hapus ${c.title}`}
+                  onClick={() => void deleteChat(c.id)}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+            {chats.length === 0 && <p className="sidebar-empty">Belum ada chat.</p>}
+          </>
+        ) : (
+          <p className="sidebar-empty">Riwayat disembunyikan di halaman ini.</p>
+        )}
       </nav>
+      <div className="sidebar-nav">
+        <button
+          className={`sidebar-nav-btn${page === 'chat' ? ' active' : ''}`}
+          onClick={() => setPage('chat')}
+        >
+          💬 Chat
+        </button>
+        <button
+          className={`sidebar-nav-btn${page === 'usage' ? ' active' : ''}`}
+          onClick={() => setPage('usage')}
+        >
+          📊 Pemakaian
+        </button>
+        {user?.isAdmin && (
+          <button
+            className={`sidebar-nav-btn${page === 'admin' ? ' active' : ''}`}
+            onClick={() => setPage('admin')}
+          >
+            👑 Admin
+          </button>
+        )}
+      </div>
       <div className="sidebar-footer">
         <span className="sidebar-user">{user?.username}</span>
         <button className="sidebar-logout" onClick={() => void logout()}>

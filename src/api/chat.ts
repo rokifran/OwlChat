@@ -5,6 +5,7 @@ import { streamSSE } from 'hono/streaming';
 import db from '../lib/db.js';
 import { config } from '../lib/config.js';
 import { requireAuth } from './middleware.js';
+import { checkQuota, recordUsage } from '../lib/quota.js';
 
 const chat = new Hono();
 chat.use('*', requireAuth);
@@ -39,6 +40,19 @@ chat.post('/stream', async (c) => {
     .prepare('SELECT * FROM chats WHERE id = ? AND user_id = ?')
     .get(body.chatId, user.id) as ChatRow | undefined;
   if (!row) return c.json({ error: 'Tidak ditemukan' }, 404);
+
+  // Pintu kuota: cek SEBELUM request dikirim ke 9Router.
+  const quota = checkQuota(user.id);
+  if (!quota.ok) {
+    return c.json(
+      {
+        error: 'Kuota pemakaian sudah habis',
+        detail: `Batas ${quota.blocked.join(' & ')} terlampaui. Minta admin menaikkan batas.`,
+        blocked: quota.blocked,
+      },
+      402
+    );
+  }
 
   const model = body.model || config.defaultModel;
   const userContent = body.content.trim();
@@ -90,6 +104,11 @@ chat.post('/stream', async (c) => {
     );
   }
 
+  // Peringatan 80% dikirim sebagai header respons streaming.
+  if (quota.warnings.length > 0) {
+    c.header('X-Quota-Warning', JSON.stringify(quota.warnings));
+  }
+
   return streamSSE(c, async (s) => {
     let full = '';
     let usage: Usage | null = null;
@@ -127,10 +146,13 @@ chat.post('/stream', async (c) => {
       }
     }
 
-    // Simpan pesan assistant dengan usage + model asli.
+    // Simpan pesan assistant dengan usage + model asli, lalu catat pemakaian.
     db.prepare(
       "INSERT INTO messages (chat_id, role, content, model, usage_json) VALUES (?, 'assistant', ?, ?, ?)"
     ).run(row.id, full, actualModel, usage ? JSON.stringify(usage) : null);
+    if (usage) {
+      recordUsage(user.id, actualModel, usage);
+    }
 
     await s.writeSSE({
       event: 'done',

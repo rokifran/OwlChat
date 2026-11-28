@@ -104,6 +104,37 @@
   padding: var(--space-2);
 }
 
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 1px solid var(--border-color);
+  padding-top: var(--space-2);
+}
+
+.sidebar-nav-btn {
+  text-align: left;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  padding: var(--space-2);
+  height: var(--touch-target);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.sidebar-nav-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.sidebar-nav-btn.active {
+  background: var(--sidebar-active-pill);
+  color: var(--text-primary);
+  font-weight: var(--fw-semibold);
+}
+
 .sidebar-footer {
   display: flex;
   align-items: center;

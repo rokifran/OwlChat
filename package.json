@@ -10,6 +10,7 @@
     "build:web": "vite build",
     "start": "node dist-server/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "test": "node --import tsx --test src/lib/quota.test.ts",
     "lint": "eslint src web/src",
     "format": "prettier --write \"src/**/*.{ts,tsx}\" \"web/src/**/*.{ts,tsx}\""
   },

@@ -1,0 +1,259 @@
+import { useEffect, useState } from 'react';
+import './usage.css';
+
+export interface Spent {
+  spent: Record<string, number>;
+  limits: Record<string, number>;
+  byModel?: { model: string; prompt_tokens: number; completion_tokens: number; cost_usd: number }[];
+}
+
+const PERIOD_LABEL: Record<string, string> = {
+  daily: 'Hari ini',
+  weekly: 'Minggu ini',
+  monthly: 'Bulan ini',
+};
+
+const usd = (v: number) => `$${v.toFixed(4)}`;
+
+export function UsageView() {
+  return (
+    <div className="usage-page">
+      <h2 className="usage-title">Pemakaianku</h2>
+      <MyUsage />
+    </div>
+  );
+}
+
+function MyUsage() {
+  const [data, setData] = useState<Spent | null>(null);
+  useEffect(() => {
+    fetch('/api/usage')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setData(d));
+  }, []);
+  if (!data) return <p className="usage-empty">Memuat…</p>;
+  return (
+    <table className="usage-table">
+      <thead>
+        <tr>
+          <th>Periode</th>
+          <th>Estimasi biaya</th>
+          <th>Batas</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {(['daily', 'weekly', 'monthly'] as const).map((p) => {
+          const limit = data.limits[p];
+          const spent = data.spent[p] ?? 0;
+          const pct = limit ? (spent / limit) * 100 : null;
+          return (
+            <tr key={p}>
+              <td>{PERIOD_LABEL[p]}</td>
+              <td>{usd(spent)}</td>
+              <td>{limit ? usd(limit) : '—'}</td>
+              <td>
+                {pct == null ? (
+                  <span className="usage-ok">tanpa batas</span>
+                ) : pct >= 100 ? (
+                  <span className="usage-over">habis ({pct.toFixed(0)}%)</span>
+                ) : pct >= 80 ? (
+                  <span className="usage-warn">{pct.toFixed(0)}%</span>
+                ) : (
+                  <span className="usage-ok">{pct.toFixed(0)}%</span>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+// Dashboard admin 👑 — daftar user + batas + statistik + harga model.
+export function AdminView() {
+  const [users, setUsers] = useState<
+    { id: number; username: string; isAdmin: boolean; isActive: boolean; spentTotalUsd: number }[]
+  >([]);
+  const [name, setName] = useState('');
+  const [pass, setPass] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  async function load() {
+    const r = await fetch('/api/admin/users');
+    if (r.ok) {
+      const d = (await r.json()) as { users: typeof users };
+      setUsers(d.users);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function createUser(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const r = await fetch('/api/admin/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: name, password: pass }),
+    });
+    const d = (await r.json()) as { error?: string };
+    if (!r.ok) setError(d.error ?? 'Gagal membuat user');
+    else {
+      setName('');
+      setPass('');
+      void load();
+    }
+  }
+
+  async function toggle(user: { id: number; isActive: boolean }) {
+    await fetch(`/api/admin/users/${user.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive: !user.isActive }),
+    });
+    void load();
+  }
+
+  async function setLimit(user: { id: number; username: string }) {
+    const v = prompt(`Batas bulanan USD untuk ${user.username} (kosong = batal):`);
+    if (v === null) return;
+    const monthly = Number(v);
+    if (!Number.isFinite(monthly) || monthly <= 0) return;
+    await fetch(`/api/admin/users/${user.id}/limits`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ monthly }),
+    });
+  }
+
+  return (
+    <div className="usage-page">
+      <h2 className="usage-title">👑 Dashboard Admin</h2>
+      <form className="usage-form" onSubmit={createUser}>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="username" />
+        <input value={pass} onChange={(e) => setPass(e.target.value)} placeholder="password" />
+        <button disabled={!name || !pass}>Buat akun</button>
+      </form>
+      {error && <p className="usage-error">{error}</p>}
+      <table className="usage-table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Total biaya</th>
+            <th>Status</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {users.map((u) => (
+            <tr key={u.id}>
+              <td>
+                {u.username}
+                {u.isAdmin && ' 👑'}
+              </td>
+              <td>{usd(u.spentTotalUsd)}</td>
+              <td>
+                <span className={u.isActive ? 'usage-ok' : 'usage-over'}>
+                  {u.isActive ? 'aktif' : 'bekukan'}
+                </span>
+              </td>
+              <td className="usage-actions">
+                <button onClick={() => void toggle(u)}>{u.isActive ? 'Bekukan' : 'Aktifkan'}</button>
+                <button onClick={() => void setLimit(u)}>Set batas</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h3 className="usage-subtitle">Tabel harga model (USD per juta token)</h3>
+      <PriceEditor />
+    </div>
+  );
+}
+
+function PriceEditor() {
+  const [prices, setPrices] = useState<
+    { model: string; input_per_million: number; output_per_million: number }[]
+  >([]);
+  const [model, setModel] = useState('');
+  const [inputP, setInputP] = useState('');
+  const [outputP, setOutputP] = useState('');
+
+  async function load() {
+    const r = await fetch('/api/admin/prices');
+    if (r.ok) {
+      const d = (await r.json()) as { prices: typeof prices };
+      setPrices(d.prices);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    await fetch(`/api/admin/prices/${encodeURIComponent(model)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        inputPerMillion: Number(inputP),
+        outputPerMillion: Number(outputP),
+      }),
+    });
+    setModel('');
+    setInputP('');
+    setOutputP('');
+    void load();
+  }
+
+  return (
+    <>
+      <table className="usage-table">
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th>Input /jt</th>
+            <th>Output /jt</th>
+          </tr>
+        </thead>
+        <tbody>
+          {prices.map((p) => (
+            <tr key={p.model}>
+              <td>{p.model}</td>
+              <td>${p.input_per_million}</td>
+              <td>${p.output_per_million}</td>
+            </tr>
+          ))}
+          {prices.length === 0 && (
+            <tr>
+              <td colSpan={3} className="usage-empty">
+                Belum ada harga — tambahkan di bawah.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      <form className="usage-form" onSubmit={save}>
+        <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="nama model" />
+        <input
+          value={inputP}
+          onChange={(e) => setInputP(e.target.value)}
+          placeholder="input USD/jt"
+          type="number"
+          step="any"
+        />
+        <input
+          value={outputP}
+          onChange={(e) => setOutputP(e.target.value)}
+          placeholder="output USD/jt"
+          type="number"
+          step="any"
+        />
+        <button disabled={!model || !inputP || !outputP}>Simpan</button>
+      </form>
+    </>
+  );
+}

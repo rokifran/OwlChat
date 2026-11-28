@@ -29,6 +29,12 @@ interface ChatState {
   messages: ChatMessage[];
   stream: StreamState;
   defaultModel: string;
+  models: string[];
+  model: string;
+  setModel: (m: string) => void;
+  quotaWarning: string | null;
+  quotaBlocked: string | null;
+  dismissQuotaWarning: () => void;
   refreshChats: () => Promise<void>;
   openChat: (id: number) => Promise<void>;
   newChat: () => void;
@@ -51,6 +57,28 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [defaultModel] = useState(
     () => localStorage.getItem('owlchat_model') ?? ''
   );
+  const [models, setModels] = useState<string[]>([]);
+  const [model, setModelState] = useState(() => localStorage.getItem('owlchat_model') ?? '');
+  const [quotaWarning, setQuotaWarning] = useState<string | null>(null);
+  const [quotaBlocked, setQuotaBlocked] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    fetch('/api/models')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { models?: string[] } | null) => {
+        if (d?.models?.length) {
+          setModels(d.models);
+          setModelState((m) => (m && d.models!.includes(m) ? m : d.models![0]!));
+        }
+      })
+      .catch(() => {});
+  }, [user]);
+
+  const setModel = useCallback((m: string) => {
+    setModelState(m);
+    localStorage.setItem('owlchat_model', m);
+  }, []);
 
   const refreshChats = useCallback(async () => {
     const r = await fetch('/api/chats');
@@ -112,22 +140,25 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         createdAt: new Date().toISOString(),
       };
       setMessages((m) => [...m, localUser]);
-      setStream({ streaming: true, streamContent: '', streamModel: defaultModel || null });
+      setStream({ streaming: true, streamContent: '', streamModel: null });
 
       try {
         const r = await fetch('/api/chat/stream', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chatId, model: defaultModel || undefined, content }),
+          body: JSON.stringify({ chatId, model: model || undefined, content }),
         });
         if (!r.ok || !r.body) {
-          const err = (await r.json().catch(() => ({}))) as { error?: string };
+          const err = (await r.json().catch(() => ({}))) as { error?: string; detail?: string };
+          if (r.status === 402) {
+            setQuotaBlocked(err.detail ?? err.error ?? 'Kuota habis');
+          }
           setMessages((m) => [
             ...m,
             {
               id: -Date.now() - 1,
               role: 'assistant',
-              content: `⚠️ ${err.error ?? 'Gagal mengirim ke provider'}`,
+              content: `⚠️ ${[err.error, err.detail].filter(Boolean).join(': ')}`,
               model: null,
               usage: null,
               createdAt: new Date().toISOString(),
@@ -135,6 +166,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           ]);
           return;
         }
+        const warnHeader = r.headers.get('X-Quota-Warning');
+        if (warnHeader) setQuotaWarning(warnHeader);
 
         const reader = r.body.getReader();
         const decoder = new TextDecoder();
@@ -180,7 +213,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         setStream({ streaming: false, streamContent: '', streamModel: null });
       }
     },
-    [activeChatId, defaultModel, messages.length, refreshChats, stream.streaming]
+    [activeChatId, model, refreshChats, stream.streaming]
   );
 
   return (
@@ -191,6 +224,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         messages,
         stream,
         defaultModel,
+        models,
+        model,
+        setModel,
+        quotaWarning,
+        quotaBlocked,
+        dismissQuotaWarning: () => setQuotaWarning(null),
         refreshChats,
         openChat,
         newChat,

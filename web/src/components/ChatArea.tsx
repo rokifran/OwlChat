@@ -25,7 +25,7 @@ function UsageFooter({
 }
 
 export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
-  const { messages, stream, send, activeChatId, defaultModel } = useChat();
+  const { messages, stream, send, activeChatId, models, model, setModel, quotaWarning, quotaBlocked, dismissQuotaWarning } = useChat();
   const [input, setInput] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -47,8 +47,33 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
         <button className="chat-menu" aria-label="Buka menu" onClick={onOpenMenu}>
           ☰
         </button>
-        <span className="chat-title">{defaultModel || 'owlchat'}</span>
+        <select
+          className="chat-model"
+          value={model}
+          onChange={(e) => setModel(e.target.value)}
+          aria-label="Model"
+        >
+          {models.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
       </header>
+      {quotaBlocked && (
+        <div className="chat-banner chat-banner-blocked" role="alert">
+          <span>🚫 {quotaBlocked}</span>
+          <button onClick={() => window.location.assign('#')}>Lihat pemakaian</button>
+        </div>
+      )}
+      {quotaWarning && !quotaBlocked && (
+        <div className="chat-banner chat-banner-warning" role="status">
+          <span>⚠️ Pemakaian mendekati batas ({quotaWarning})</span>
+          <button onClick={dismissQuotaWarning} aria-label="Tutup peringatan">
+            ×
+          </button>
+        </div>
+      )}
       <div className="chat-scroll" ref={scrollRef}>
         {!activeChatId && messages.length === 0 && !stream.streaming && (
           <div className="chat-empty">
