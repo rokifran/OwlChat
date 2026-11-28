@@ -4,9 +4,10 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import path from 'node:path';
+import fs from 'node:fs';
 import type { ChildProcess } from 'node:child_process';
 
-const PYTHON_BIN = process.env.PYTHON_BIN ?? path.resolve(process.cwd(), '.venv/bin/python');
+const PYTHON_BIN = process.env.PYTHON_BIN ?? (fs.existsSync(path.resolve(process.cwd(), '.venv/bin/python')) ? '.venv/bin/python' : 'python3');
 const SERVER_SCRIPT = path.resolve(process.cwd(), 'python/tools_server.py');
 
 interface McpToolDef {

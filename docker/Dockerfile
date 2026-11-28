@@ -8,7 +8,7 @@
 FROM node:22-slim AS build
 WORKDIR /app
 RUN corepack enable
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY tsconfig*.json vite.config.ts eslint.config.js ./
 COPY src ./src
@@ -16,19 +16,26 @@ COPY web ./web
 RUN pnpm build
 
 # ---------- Stage 2: runtime ----------
-FROM python:3.12-slim AS pydeps
+
+FROM python:3.12-slim
+# Node 22 side-by-side via NodeSource (GLIBC cocok karena base Debian sama).
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates sqlite3 \
+  && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+  && apt-get install -y --no-install-recommends nodejs \
+  && rm -rf /var/lib/apt/lists/*
+
+# Dependency Python MCP server (versi terkunci saat build — tidak ada unduhan runtime).
 RUN pip install --no-cache-dir mcp==1.30.0 pypdf pikepdf python-docx openpyxl httpx
 
-FROM node:22-slim
-# Python side-by-side di image Node (pip dari image python).
-COPY --from=pydeps /usr/local /usr/local
+WORKDIR /app
+ENV NODE_ENV=production DATA_DIR=/app/data PYTHON_BIN=python3
 
 WORKDIR /app
 ENV NODE_ENV=production DATA_DIR=/app/data
 
 # Dependensi Node produksi
-COPY package.json pnpm-lock.yaml ./
-RUN corepack enable && pnpm install --frozen-lockfile --prod
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN npm install -g pnpm && pnpm install --frozen-lockfile --prod
 
 # Hasil build frontend + server
 COPY --from=build /app/dist ./dist
