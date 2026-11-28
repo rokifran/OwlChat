@@ -247,6 +247,17 @@
   text-decoration: underline;
 }
 
+/* Link URL mentah di chat & preview markdown */
+.msg-link {
+  color: var(--link-color);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.msg-link:hover {
+  text-decoration: underline;
+}
+
 /* ---- Lampiran file di dalam pesan (klik → pratinjau) ---- */
 .msg-files {
   display: flex;

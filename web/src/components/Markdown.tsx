@@ -2,13 +2,31 @@ import type { ReactNode } from 'react';
 import MermaidDiagram from './MermaidDiagram';
 
 // Markdown ringan: heading, list, code block/inline, bold, italic, link,
-// blockquote, horizontal rule. Render sebagai elemen React (bukan innerHTML).
+// URL mentah, blockquote, horizontal rule. Render sebagai elemen React
+// (bukan innerHTML).
 export function inline(text: string, keyBase: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(`[^`]+`)|(\[[^\]]+\]\((https?:\/\/[^)\s]+)\))/g;
+  // Kelompok terakhir menangkap URL mentah (tidak dalam [label](url) /
+  // backtick) agar semua link di jawaban bisa diklik.
+  const re =
+    /(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(`[^`]+`)|(\[[^\]]+\]\((https?:\/\/[^)\s]+)\))|(https?:\/\/[^\s<>[\]]+)/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let i = 0;
+  // URL mentah sering diakhiri tanda baca kalimat — jangan ikut jadi link.
+  // Kurung tutup hanya dipotong bila tidak seimbang dengan kurung buka.
+  const trimUrl = (u: string): string => {
+    let s = u.replace(/[.,;:!?'"*]+$/, '');
+    while (/[)\]}]$/.test(s)) {
+      const close = s.endsWith(')') ? ')' : s.endsWith(']') ? ']' : '}';
+      const open = close === ')' ? '(' : close === ']' ? '[' : '{';
+      const opens = (s.match(new RegExp('\\' + open, 'g')) ?? []).length;
+      const closes = (s.match(new RegExp('\\' + close, 'g')) ?? []).length;
+      if (opens >= closes) break; // seimbang — bagian dari URL
+      s = s.slice(0, -1);
+    }
+    return s;
+  };
   while ((m = re.exec(text)) !== null) {
     if (m.index > last) nodes.push(text.slice(last, m.index));
     const tok = m[0];
@@ -23,7 +41,18 @@ export function inline(text: string, keyBase: string): ReactNode[] {
           {label}
         </a>
       );
-    } else nodes.push(<em key={key}>{tok.slice(1, -1)}</em>);
+    } else {
+      // URL mentah: potong tanda baca di ekor, sisanya tetap teks biasa.
+      const raw = tok;
+      const url = trimUrl(raw);
+      const tail = raw.slice(url.length);
+      nodes.push(
+        <a key={key} className="msg-link" href={url} target="_blank" rel="noreferrer">
+          {url}
+        </a>
+      );
+      if (tail) nodes.push(tail);
+    }
     last = m.index + tok.length;
   }
   if (last < text.length) nodes.push(text.slice(last));
