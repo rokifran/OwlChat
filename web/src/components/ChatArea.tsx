@@ -151,7 +151,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
         >
           {EFFORTS.map((e) => (
             <option key={e.value} value={e.value}>
-              ⚡ {e.label}
+              {e.icon} {e.label}
             </option>
           ))}
         </select>
