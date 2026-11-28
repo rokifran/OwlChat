@@ -1,49 +1,70 @@
 import { useEffect, useRef, useState } from 'react';
 
-// Default style flowchart ala OwlChat: warna soft per shape + panah tegas.
+// Default style flowchart ala OwlChat: colorful pastel per shape + panah tegas.
 // Diterapkan otomatis bila kode belum punya classDef sendiri.
+const OWL_LINK_PALETTE = ['#1E88E5', '#8E24AA', '#00897B', '#FB8C00', '#D81B60', '#388E3C'];
+
 function applyDefaultFlowchartStyle(code: string): string {
   const trimmed = code.trim();
   if (!/^(flowchart|graph)\b/m.test(trimmed)) return code;
   if (/^\s*classDef\s/m.test(trimmed)) return code; // sudah distyle → hormati
 
-  const groups: Record<string, string[]> = {
-    owlStart: [],
-    owlIo: [],
-    owlProcess: [],
-    owlDecision: [],
+  const groups = {
+    owlStart: [] as string[],
+    owlIo: [] as string[],
+    owlDecision: [] as string[],
   };
+  const processIds: string[] = [];
+  let edgeCount = 0;
 
   for (const line of trimmed.split('\n')) {
     if (/^\s*(classDef|class|linkStyle|subgraph)/.test(line)) continue;
+    // hitung edge (--> , -- teks --> , -.-> , ==> , ---) untuk pewarnaan panah
+    edgeCount += (line.match(/-{2,3}\s*(?:\|[^|]*\|\s*)?>|-{3}(?![\w-])|-\.->|=+>/g) ?? []).length;
     // id + shape: ([..]) stadium, [/..\] atau [\../] parallelogram, {..} diamond, [..] rect
     const re = /\b([A-Za-z0-9_]+)(\(\[|\[\/|\[\\|\{|\[)/g;
     for (const m of line.matchAll(re)) {
       const id = m[1]!;
-      if (Object.values(groups).some((g) => g.includes(id))) continue;
+      if (
+        groups.owlStart.includes(id) || groups.owlIo.includes(id) ||
+        groups.owlDecision.includes(id) || processIds.includes(id)
+      ) continue;
       const shape = m[2]!;
-      const group =
-        shape === '([' ? 'owlStart'
-        : shape === '[/' || shape === '[\\' ? 'owlIo'
-        : shape === '{' ? 'owlDecision'
-        : 'owlProcess';
-      groups[group]!.push(id);
+      if (shape === '([') groups.owlStart!.push(id);
+      else if (shape === '[/' || shape === '[\\') groups.owlIo!.push(id);
+      else if (shape === '{') groups.owlDecision!.push(id);
+      else processIds.push(id);
     }
   }
 
-  const styleLines = [
+  // Proses di-cycle lewat 4 pastel biar colorful tapi tetap soft.
+  const processClasses = [
+    'classDef owlProcessA fill:#BBDEFB,stroke:#1E88E5,color:#0D47A1,stroke-width:2px',
+    'classDef owlProcessB fill:#E1BEE7,stroke:#8E24AA,color:#4A148C,stroke-width:2px',
+    'classDef owlProcessC fill:#B2DFDB,stroke:#00897B,color:#004D40,stroke-width:2px',
+    'classDef owlProcessD fill:#FFE0B2,stroke:#FB8C00,color:#E65100,stroke-width:2px',
+  ];
+  const classLines = processIds.map((id, i) => `class ${id} owlProcess${'ABCD'[i % 4]}`);
+  // Panah: tiap edge di-cycle warna soft; sisanya fallback abu tua tegas.
+  const linkLines = [
+    'linkStyle default stroke:#455A64,stroke-width:2.5px',
+    ...Array.from({ length: Math.min(edgeCount, 60) }, (_, i) =>
+      `linkStyle ${i} stroke:${OWL_LINK_PALETTE[i % OWL_LINK_PALETTE.length]},stroke-width:2.5px`
+    ),
+  ];
+
+  return [
+    trimmed, '',
     'classDef owlStart fill:#C8E6C9,stroke:#388E3C,color:#1B5E20,stroke-width:2px',
     'classDef owlIo fill:#FFECB3,stroke:#F9A825,color:#5D4037,stroke-width:2px',
-    'classDef owlProcess fill:#BBDEFB,stroke:#1E88E5,color:#0D47A1,stroke-width:2px',
     'classDef owlDecision fill:#F8BBD0,stroke:#D81B60,color:#880E4F,stroke-width:2px',
-  ];
-  const classLines = Object.entries(groups)
-    .filter(([, ids]) => ids.length > 0)
-    .map(([cls, ids]) => `class ${ids.join(',')} ${cls}`);
-  // Panah tegas ke semua sambungan (tanpa perlu hitung index linkStyle).
-  const linkLine = 'linkStyle default stroke:#455A64,stroke-width:2.5px';
-
-  return [trimmed, '', ...styleLines, ...classLines, linkLine].join('\n');
+    ...processClasses,
+    ...(groups.owlStart.length ? [`class ${groups.owlStart.join(',')} owlStart`] : []),
+    ...(groups.owlIo.length ? [`class ${groups.owlIo.join(',')} owlIo`] : []),
+    ...(groups.owlDecision.length ? [`class ${groups.owlDecision.join(',')} owlDecision`] : []),
+    ...classLines,
+    ...linkLines,
+  ].join('\n');
 }
 
 // Sanitizer untuk kode mermaid yang gagal parse: bersihkan label yang
