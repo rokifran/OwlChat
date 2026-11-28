@@ -9,6 +9,12 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+
+  /* Konstanta kertas dokumen — kertas selalu putih + tinta hitam di tema apa
+     pun (seperti tampilan cetak Word/LibreOffice). Bukan warna UI. */
+  --doc-paper: #ffffff;
+  --doc-ink: #1a1a1a;
+  --doc-rule: #999999;
 }
 
 .preview-head {
@@ -116,72 +122,37 @@
   transition: transform var(--dur-fast) var(--ease-standard);
 }
 
-/* Kertas A4 ala document editor — satu halaman mengalir (mammoth kehilangan
-   batas halaman; dipahami sebagai pratinjau, bukan pagination piksel). */
+/* Kertas dari docx: ukuran/margin/font diterapkan inline dari sectPr.
+   Kertas putih + tinta gelap selalu, agar mirip tampilan editor dokumen. */
 .preview-page {
-  background: var(--bg-input);
-  color: var(--text-primary);
-  width: 210mm;
-  min-height: 297mm;
+  background: var(--doc-paper);
+  color: var(--doc-ink);
   margin: 0 auto;
-  padding: 22mm 20mm;
   box-shadow: var(--shadow-lg);
-  border: 1px solid var(--border-color);
-  font-size: 12pt;
-  line-height: 1.6;
+  line-height: 1.2;
 }
 
 .preview-frame {
   width: 100%;
   height: calc(297mm * 1.2);
   border: none;
-  background: var(--bg-input);
+  background: var(--doc-paper);
   box-shadow: var(--shadow-lg);
 }
 
-/* Isi dokumen hasil mammoth */
-.preview-doc h1,
-.preview-doc h2,
-.preview-doc h3 {
-  font-family: var(--font-display);
-  margin: 0 0 var(--space-3);
-  text-align: center;
-  line-height: var(--lh-snug);
-}
-
-.preview-doc h1 {
-  font-size: 16pt;
-}
-
-.preview-doc h2 {
-  font-size: 13pt;
-}
-
-.preview-doc p {
-  margin: 0 0 var(--space-3);
-}
-
-.preview-doc table {
-  border-collapse: collapse;
-  margin: var(--space-3) 0;
-  width: 100%;
-}
-
-.preview-doc td,
-.preview-doc th {
-  border: 1px solid var(--border-color);
-  padding: var(--space-1) var(--space-2);
-}
-
+/* Isi dokumen hasil renderer docx (alignment/spacing inline per paragraf) */
 .preview-doc img {
   max-width: 100%;
-  height: auto !important;
   display: block;
-  margin: 0 auto var(--space-3);
+  margin: 0 auto;
 }
 
 .preview-doc a {
   color: var(--link-color);
+}
+
+.preview-doc td {
+  color: var(--doc-ink);
 }
 
 /* Tabel xlsx */
