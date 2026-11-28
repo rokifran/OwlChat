@@ -1,29 +1,345 @@
 """Tool `modifikasi_dokumen` — PDF & DOCX: ubah teks/warna, isi template,
-perbaiki numbering, jelaskan isi.
+perbaiki numbering, format kaya (bold/italic/underline/strike/size/font/warna),
+alignment & spacing paragraf, list, tambah paragraf, jelaskan isi.
 
-Operasi didorong instruksi LLM; setiap operasi eksplisit (bukan "obrak-abrik").
-Path file selalu divalidasi Node sebelum sampai sini.
+Prinsip: pengeditan DOCX dilakukan pada level RUN (python-docx) sehingga
+format teks yang sudah ada dipertahankan. Path file selalu divalidasi Node
+sebelum sampai sini.
 """
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 from mcp.types import Tool
 
+
+# ============ util DOCX level-run ============
+
+def _apply_run_fmt(run, o: dict) -> None:
+    """Terapkan override format ke satu run."""
+    from docx.shared import Pt, RGBColor
+    from docx.oxml.ns import qn
+
+    f = run.font
+    if "bold" in o:
+        f.bold = bool(o["bold"])
+    if "italic" in o:
+        f.italic = bool(o["italic"])
+    if "underline" in o:
+        f.underline = bool(o["underline"])
+    if "strike" in o:
+        f.strike = bool(o["strike"])
+    if "size_pt" in o:
+        f.size = Pt(float(o["size_pt"]))
+    if "font" in o:
+        f.name = o["font"]
+        rPr = run._element.get_or_add_rPr()
+        rFonts = rPr.get_or_add_rFonts()
+        rFonts.set(qn("w:eastAsia"), o["font"])
+    if "warna" in o:
+        f.color.rgb = RGBColor.from_string(str(o["warna"]).replace("#", ""))
+
+
+def _replace_preserving(p, frm: str, to: str) -> int:
+    """Ganti teks di antar-run TANPA menghilangkan format run yang ada."""
+    if not frm or frm == to:
+        return 0
+    count = 0
+    search_from = 0
+    while True:
+        runs = list(p.runs)
+        full = "".join(r.text or "" for r in runs)
+        idx = full.find(frm, search_from)
+        if idx < 0:
+            break
+        end = idx + len(frm)
+        pos = 0
+        for r in runs:
+            t = r.text or ""
+            s, e = pos, pos + len(t)
+            if e <= idx or s >= end:
+                pos = e
+                continue
+            head = t[: max(0, idx - s)]
+            tail = t[max(0, min(len(t), end - s)) :]
+            if s <= idx < e:
+                r.text = head + to + tail  # pengganti menumpang run pertama
+            else:
+                r.text = head + tail  # run tengah/akhir hanya dikosongkan
+            pos = e
+        count += 1
+        search_from = idx + len(to)
+    return count
+
+
+def _format_occurrence(p, frm: str, o: dict) -> int:
+    """Format teks yang cocok tanpa mengubah tulisannya (merge ke run pertama)."""
+    count = 0
+    search_from = 0
+    while True:
+        runs = list(p.runs)
+        full = "".join(r.text or "" for r in runs)
+        idx = full.find(frm, search_from)
+        if idx < 0:
+            break
+        end = idx + len(frm)
+        pos = 0
+        for r in runs:
+            t = r.text or ""
+            s, e = pos, pos + len(t)
+            if e <= idx or s >= end:
+                pos = e
+                continue
+            head = t[: max(0, idx - s)]
+            tail = t[max(0, min(len(t), end - s)) :]
+            if s <= idx < e:
+                r.text = head + frm + tail
+                _apply_run_fmt(r, o)
+            else:
+                r.text = head + tail
+            pos = e
+        count += 1
+        search_from = idx + len(frm)
+    return count
+
+
+def _all_paragraphs(doc):
+    """Paragraf body + isi tabel (urut dokumen)."""
+    for p in doc.paragraphs:
+        yield p
+    for t in doc.tables:
+        for row in t.rows:
+            for cell in row.cells:
+                for p in cell.paragraphs:
+                    yield p
+
+
+ALIGN_MAP = {
+    "left": "LEFT", "kiri": "LEFT",
+    "center": "CENTER", "tengah": "CENTER",
+    "right": "RIGHT", "kanan": "RIGHT",
+    "justify": "JUSTIFY", "rata_kanan_kiri": "JUSTIFY",
+}
+
+LIST_STYLES = {
+    "bullet": "List Bullet",
+    "bullet2": "List Bullet 2",
+    "bullet3": "List Bullet 3",
+    "number": "List Number",
+    "number2": "List Number 2",
+    "number3": "List Number 3",
+}
+
+
+def _set_para_format(p, o: dict, doc) -> dict:
+    """Terapkan alignment/spacing/style ke paragraf."""
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Pt
+
+    applied = []
+    if "align" in o and o["align"]:
+        name = ALIGN_MAP.get(str(o["align"]).lower())
+        if name:
+            p.alignment = getattr(WD_ALIGN_PARAGRAPH, name)
+            applied.append(f"align={name}")
+    pf = p.paragraph_format
+    if "space_before_pt" in o and o["space_before_pt"] is not None:
+        pf.space_before = Pt(float(o["space_before_pt"]))
+        applied.append(f"before={o['space_before_pt']}pt")
+    if "space_after_pt" in o and o["space_after_pt"] is not None:
+        pf.space_after = Pt(float(o["space_after_pt"]))
+        applied.append(f"after={o['space_after_pt']}pt")
+    if "line_spacing" in o and o["line_spacing"] is not None:
+        pf.line_spacing = float(o["line_spacing"])
+        applied.append(f"line={o['line_spacing']}")
+    if "style" in o and o["style"]:
+        try:
+            p.style = doc.styles[str(o["style"])]
+            applied.append(f"style={o['style']}")
+        except KeyError:
+            applied.append(f"style '{o['style']}' tidak ditemukan")
+    return applied
+
+
+# ============ operasi DOCX ============
+
+def _docx_op(path: Path, op: str, args: dict, out: Path) -> str:
+    import docx
+
+    doc = docx.Document(str(path))
+
+    if op == "isi_template":
+        values: dict[str, str] = args.get("nilai", {})
+        total = 0
+        for p in _all_paragraphs(doc):
+            for key, val in values.items():
+                total += _replace_preserving(p, f"{{{{{key}}}}}", val)
+        doc.save(str(out))
+        return json.dumps({"hasil": str(out), "penggantian": total})
+
+    if op == "ganti_teks":
+        frm, to = args["dari"], args["ke"]
+        total = 0
+        for p in _all_paragraphs(doc):
+            total += _replace_preserving(p, frm, to)
+        doc.save(str(out))
+        return json.dumps({
+            "hasil": str(out),
+            "penggantian": total,
+            "catatan": "format teks di sekitarnya dipertahankan (edit level run)",
+        })
+
+    if op == "format_teks":
+        frm = args["dari"]
+        overrides = {
+            k: args[k]
+            for k in ("bold", "italic", "underline", "strike", "size_pt", "font", "warna")
+            if k in args
+        }
+        if not overrides:
+            raise ValueError("minimal satu properti format (bold/italic/underline/strike/size_pt/font/warna)")
+        total = 0
+        for p in _all_paragraphs(doc):
+            total += _format_occurrence(p, frm, overrides)
+        doc.save(str(out))
+        return json.dumps({
+            "hasil": str(out),
+            "diformat": total,
+            "teks": frm,
+            "format": overrides,
+        })
+
+    if op == "set_paragraf":
+        cari = args.get("cari")
+        align = args.get("align")
+        targets = [
+            p for p in _all_paragraphs(doc)
+            if cari is None or (cari in (p.text or ""))
+        ]
+        if not targets:
+            raise ValueError(f"paragraf dengan teks '{cari}' tidak ditemukan")
+        applied = []
+        for p in targets:
+            applied.extend(_set_para_format(p, args, doc))
+        doc.save(str(out))
+        return json.dumps({
+            "hasil": str(out),
+            "paragraf_diubah": len(targets),
+            "diterapkan": applied[:8],
+        })
+
+    if op == "tambah_paragraf":
+        teks = args.get("teks", "")
+        posisi = args.get("posisi", "akhir")
+        cari = args.get("cari")
+        fmt = {
+            k: args[k]
+            for k in ("bold", "italic", "underline", "strike", "size_pt", "font", "warna")
+            if k in args
+        }
+        list_kind = args.get("list")
+
+        def _fill(p):
+            run = p.add_run(teks)
+            _apply_run_fmt(run, fmt)
+            align = args.get("align")
+            if align:
+                _set_para_format(p, {"align": align}, doc)
+            if list_kind:
+                style_name = LIST_STYLES.get(str(list_kind))
+                try:
+                    p.style = doc.styles[style_name]
+                except KeyError:
+                    if str(list_kind).startswith("bullet"):
+                        run.text = "• " + run.text
+                if str(list_kind).startswith("number") and str(list_kind) not in (None, ""):
+                    try:
+                        p.style = doc.styles[LIST_STYLES[str(list_kind)]]
+                    except KeyError:
+                        run.text = "1. " + run.text
+
+        if posisi == "akhir":
+            p = doc.add_paragraph()
+            _fill(p)
+            lokasi = "akhir dokumen"
+        elif posisi == "setelah_cari":
+            paras = list(_all_paragraphs(doc))
+            idx = next((i for i, p in enumerate(paras) if cari and cari in (p.text or "")), None)
+            if idx is None:
+                raise ValueError(f"paragraf '{cari}' tidak ditemukan")
+            following = paras[idx + 1] if idx + 1 < len(paras) else None
+            p = following.insert_paragraph_before() if following is not None else doc.add_paragraph()
+            _fill(p)
+            lokasi = f"setelah '{(cari or '')[:40]}'"
+        elif posisi == "sebelum_cari":
+            target = next((p for p in _all_paragraphs(doc) if cari and cari in (p.text or "")), None)
+            if target is None:
+                raise ValueError(f"paragraf '{cari}' tidak ditemukan")
+            p = target.insert_paragraph_before()
+            _fill(p)
+            lokasi = f"sebelum '{(cari or '')[:40]}'"
+        else:
+            raise ValueError(f"posisi tidak dikenal: {posisi}")
+        doc.save(str(out))
+        return json.dumps({"hasil": str(out), "lokasi": lokasi, "teks": teks[:80]})
+
+    if op == "ubah_nomor_halaman":
+        from docx.oxml.ns import qn
+        from docx.oxml import OxmlElement
+
+        restart = args.get("mulai_dari")
+        for section in doc.sections:
+            footer = section.footer
+            para = footer.paragraphs[0] if footer.paragraphs else footer.add_paragraph()
+            if not para.runs or "PAGE" not in para._p.xml:
+                run = para.add_run()
+                for el, tag in (
+                    (OxmlElement("w:fldChar"), "begin"),
+                    (OxmlElement("w:instrText"), None),
+                    (OxmlElement("w:fldChar"), "end"),
+                ):
+                    if tag:
+                        el.set(qn("xml:space"), "preserve")
+                        el.text = " PAGE "
+                    else:
+                        el.set(qn("w:fldCharType"), tag or "")
+                    run._r.append(el)
+            if restart is not None:
+                sectPr = section._sectPr
+                pgNumType = sectPr.find(qn("w:pgNumType"))
+                if pgNumType is None:
+                    pgNumType = OxmlElement("w:pgNumType")
+                    sectPr.append(pgNumType)
+                pgNumType.set(qn("w:start"), str(int(restart)))
+        doc.save(str(out))
+        return json.dumps({"hasil": str(out), "nomor_halaman": "field PAGE aktif"})
+
+    if op == "jelaskan_isi":
+        parts = []
+        for i, p in enumerate(_all_paragraphs(doc)):
+            if not (p.text or "").strip():
+                continue
+            align = p.alignment.name if p.alignment is not None else "LEFT"
+            bold = any(r.font.bold for r in p.runs if r.font.bold is not None)
+            tag = f"[{i}|{align}{'|bold' if bold else ''}]"
+            parts.append(f"{tag} {p.text}")
+        return "\n".join(parts)[:40_000]
+
+    raise ValueError(f"Operasi DOCX tidak dikenal: {op}")
+
+
+# ============ operasi PDF ============
 
 def _pdf_op(path: Path, op: str, args: dict, out: Path) -> str:
     import pikepdf
 
     with pikepdf.open(str(path), allow_overwriting_input=False) as pdf:
         if op == "ubah_warna_teks":
-            # Ganti warna fill teks — dipakai mis. hitam→biru untuk print.
-            # Menangani operator RGB (rg) dan grayscale (g, 0 = hitam).
-            frm = [float(x) for x in args["warna_dari"]]  # RGB 0..1
+            frm = [float(x) for x in args["warna_dari"]]
             to = [float(x) for x in args["warna_ke"]]
 
-            def rgb_match(vals: list[object]) -> bool:
+            def rgb_match(vals):
                 return all(
                     isinstance(o, (int, float)) and abs(float(o) - f) < 0.01
                     for o, f in zip(vals, frm)
@@ -44,12 +360,7 @@ def _pdf_op(path: Path, op: str, args: dict, out: Path) -> str:
                         new_stream.append((operands, operator))
                 page.Contents = pdf.make_stream(pikepdf.unparse_content_stream(new_stream))
         elif op == "jelaskan_isi":
-            text_parts = []
-            for i, page in enumerate(pdf.pages, 1):
-                text_parts.append(f"--- halaman {i} ---")
-                # pypdf untuk ekstraksi
             pdf.save(str(out))
-            # ekstraksi terpisah agar tidak mengacaukan pikepdf
             import pypdf
 
             reader = pypdf.PdfReader(str(path))
@@ -60,87 +371,15 @@ def _pdf_op(path: Path, op: str, args: dict, out: Path) -> str:
     return json.dumps({"hasil": str(out)})
 
 
-def _docx_op(path: Path, op: str, args: dict, out: Path) -> str:
-    import docx
-
-    doc = docx.Document(str(path))
-
-    if op == "isi_template":
-        # Ganti placeholder {{kunci}} dengan nilai. Contoh: {"nama": "Budi", "judul": "..."}
-        values: dict[str, str] = args.get("nilai", {})
-        for para in doc.paragraphs:
-            for key, val in values.items():
-                if f"{{{{{key}}}}}" in para.text:
-                    para.text = para.text.replace(f"{{{{{key}}}}}", val)
-        for table in doc.tables:
-            for row in table.rows:
-                for cell in row.cells:
-                    for key, val in values.items():
-                        if f"{{{{{key}}}}}" in cell.text:
-                            cell.text = cell.text.replace(f"{{{{{key}}}}}", val)
-        doc.save(str(out))
-        return json.dumps({"hasil": str(out), "diganti": list(values)})
-
-    if op == "ganti_teks":
-        frm = args["dari"]
-        to = args["ke"]
-        count = 0
-        for para in doc.paragraphs:
-            if frm in para.text:
-                para.text = para.text.replace(frm, to)
-                count += 1
-        for table in doc.tables:
-            for row in table.rows:
-                for cell in row.cells:
-                    for para in cell.paragraphs:
-                        if frm in para.text:
-                            para.text = para.text.replace(frm, to)
-                            count += 1
-        doc.save(str(out))
-        return json.dumps({"hasil": str(out), "paragraf_diubah": count})
-
-    if op == "ubah_nomor_halaman":
-        # Pastikan section punya field PAGE di footer; opsi restart numbering.
-        from docx.oxml.ns import qn
-        from docx.oxml import OxmlElement
-
-        restart = args.get("mulai_dari")
-        for section in doc.sections:
-            footer = section.footer
-            para = footer.paragraphs[0] if footer.paragraphs else footer.add_paragraph()
-            if not para.runs or "PAGE" not in para._p.xml:
-                run = para.add_run()
-                for el, tag in ((OxmlElement("w:fldChar"), "begin"), (OxmlElement("w:instrText"), None), (OxmlElement("w:fldChar"), "end")):
-                    if tag:
-                        el.set(qn("xml:space"), "preserve")
-                        el.text = " PAGE "
-                    else:
-                        el.set(qn("w:fldCharType"), tag or "")
-                    run._r.append(el)
-            if restart is not None:
-                sectPr = section._sectPr
-                pgNumType = sectPr.find(qn("w:pgNumType"))
-                if pgNumType is None:
-                    pgNumType = OxmlElement("w:pgNumType")
-                    sectPr.append(pgNumType)
-                pgNumType.set(qn("w:start"), str(int(restart)))
-        doc.save(str(out))
-        return json.dumps({"hasil": str(out), "nomor_halaman": "field PAGE aktif"})
-
-    if op == "jelaskan_isi":
-        parts = [p.text for p in doc.paragraphs if p.text.strip()]
-        return "\n".join(parts)[:30_000]
-
-    raise ValueError(f"Operasi DOCX tidak dikenal: {op}")
-
-
 def handle_documents(args: dict) -> str:
-    path = Path(args["path"])  # Node yang memutuskan; bukan dari LLM langsung
+    path = Path(args["path"])
     op = args["op"]
     out_str = args.get("output_path")
     if not path.exists():
         raise FileNotFoundError(f"File tidak ada: {path}")
-    out = Path(out_str) if out_str else path.with_name(f"{path.stem}-hasil{path.suffix}")
+    # Default: edit in-place (alami untuk pengeditan iteratif). output_path
+    # eksplisit dipakai bila LLM ingin menyimpan sebagai file baru.
+    out = Path(out_str) if out_str else path
 
     if path.suffix.lower() == ".pdf":
         return _pdf_op(path, op, args, out)
@@ -152,12 +391,24 @@ def handle_documents(args: dict) -> str:
 DOCS_TOOL = Tool(
     name="modifikasi_dokumen",
     description=(
-        "Baca dan ubah file PDF atau DOCX milik user. Operasi (op): "
-        "'isi_template' (ganti {{placeholder}} di DOCX, kirim 'nilai' dict), "
-        "'ganti_teks' (dari/ke, DOCX), 'ubah_warna_teks' (PDF; warna_dari/warna_ke RGB 0..1, "
-        "mis. hitam ke biru: dari [0,0,0] ke [0,0,1]), "
-        "'ubah_nomor_halaman' (DOCX; mulai_dari opsional), "
-        "'jelaskan_isi' (kembalikan teks dokumen untuk dibaca). "
+        "Baca dan ubah file PDF atau DOCX milik user, dengan format dipertahankan "
+        "(edit level run — bold/italic/ukuran teks di sekitar tidak hilang). "
+        "Operasi DOCX (op): "
+        "'ganti_teks' (dari→ke, format asli dipertahankan), "
+        "'format_teks' (beri format pada teks `dari`: bold/italic/underline/strike "
+        "boolean, size_pt angka, font nama, warna hex RRGGBB), "
+        "'set_paragraf' (align: left/center/right/justify, space_before_pt, "
+        "space_after_pt, line_spacing, style nama style Word; target paragraf "
+        "yang mengandung `cari`, atau semua jika cari dihilangkan), "
+        "'tambah_paragraf' (teks; posisi: akhir/setelah_cari/sebelum_cari + `cari`; "
+        "format sama seperti format_teks; list: bullet/bullet2/bullet3/number/"
+        "number2/number3), "
+        "'isi_template' (ganti {{placeholder}}, kirim 'nilai' dict), "
+        "'ubah_nomor_halaman' (mulai_dari opsional), "
+        "'jelaskan_isi' (kembalikan teks dengan [indeks|alignment|bold] per "
+        "paragraf — gunakan indeks/teks untuk operasi lain). "
+        "Operasi PDF (op): 'ubah_warna_teks' (warna_dari/warna_ke RGB 0..1), "
+        "'jelaskan_isi'. "
         "path wajib dari konteks file yang tersedia, jangan mengarang path."
     ),
     inputSchema={
@@ -167,16 +418,35 @@ DOCS_TOOL = Tool(
             "op": {
                 "type": "string",
                 "enum": [
-                    "isi_template",
                     "ganti_teks",
-                    "ubah_warna_teks",
+                    "format_teks",
+                    "set_paragraf",
+                    "tambah_paragraf",
+                    "isi_template",
                     "ubah_nomor_halaman",
+                    "ubah_warna_teks",
                     "jelaskan_isi",
                 ],
             },
+            "dari": {"type": "string", "description": "teks yang dicari/diganti"},
+            "ke": {"type": "string", "description": "teks pengganti (ganti_teks)"},
+            "bold": {"type": "boolean"},
+            "italic": {"type": "boolean"},
+            "underline": {"type": "boolean"},
+            "strike": {"type": "boolean"},
+            "size_pt": {"type": "number", "description": "ukuran font dalam pt"},
+            "font": {"type": "string", "description": "nama font, mis. Times New Roman"},
+            "warna": {"type": "string", "description": "hex RRGGBB, mis. FF0000"},
+            "align": {"type": "string", "enum": ["left", "center", "right", "justify", "kiri", "tengah", "kanan"]},
+            "space_before_pt": {"type": "number"},
+            "space_after_pt": {"type": "number"},
+            "line_spacing": {"type": "number", "description": "1 = single, 1.5, 2"},
+            "style": {"type": "string", "description": "nama style Word, mis. Heading 1"},
+            "teks": {"type": "string", "description": "isi paragraf baru (tambah_paragraf)"},
+            "posisi": {"type": "string", "enum": ["akhir", "setelah_cari", "sebelum_cari"]},
+            "cari": {"type": "string", "description": "teks penanda paragraf target"},
+            "list": {"type": "string", "enum": ["bullet", "bullet2", "bullet3", "number", "number2", "number3"]},
             "nilai": {"type": "object", "description": "untuk isi_template: {placeholder: nilai}"},
-            "dari": {"type": "string"},
-            "ke": {"type": "string"},
             "warna_dari": {"type": "array", "items": {"type": "number"}},
             "warna_ke": {"type": "array", "items": {"type": "number"}},
             "mulai_dari": {"type": "integer"},
