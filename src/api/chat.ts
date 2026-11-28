@@ -65,7 +65,6 @@ function registerToolFiles(
     '.svg': 'image/svg+xml',
     '.mmd': 'text/x-mermaid',
     '.mermaid': 'text/x-mermaid',
-    '.d2': 'text/x-d2',
   };
   const known = new Set(
     (
@@ -203,7 +202,7 @@ chat.post('/stream', async (c) => {
     'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user.',
     'Untuk file (PDF/DOCX/XLSX), gunakan tool modifikasi_dokumen/spreadsheet — path sudah tersedia di bawah, jangan mengarang path lain.',
     'Hasil file yang kamu buat harus disimpan dengan ekstensi yang sama seperti asalnya, di folder yang sama.',
-    'Untuk DIAGRAM/FLOWCHART gunakan tool buat_diagram — JANGAN menulis ASCII art dan JANGAN hanya menempel kode tanpa tool. Engine: op \'d2\' (PILIH INI secara default bila user meminta file diagram, kustomisasi warna/shape/layout — hasil SVG tersimpan otomatis) atau op \'simpan\' + code block ```mermaid``` di jawaban bila diagram cukup standar dan tanpa file. Sertakan [[file:<nama>]] untuk file yang dihasilkan.',
+    'Untuk DIAGRAM/FLOWCHART: gunakan tool buat_diagram (kode mermaid, tanpa fence) untuk menyimpan file .mmd, DAN sertakan kode mermaid dalam code block ```mermaid pada jawabanmu — keduanya otomatis dirender sebagai gambar di aplikasi, jangan hanya menulis ASCII art. ATURAN LABEL MERMAID: jangan pakai karakter [ ] ( ) { } | ; di dalam label node. Bila label mengandung karakter tersebut atau spasi berlebih, bungkus dengan tanda kutip ganda, contoh: A["E[j] > A[j+1]?"] — label tanpa perlindungan membuat diagram gagal dirender.',
   ];
   if (chatFiles.length > 0) {
     systemParts.push(
