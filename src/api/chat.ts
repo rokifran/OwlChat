@@ -331,6 +331,9 @@ chat.post('/stream', async (c) => {
             continue;
           }
           if (chunk.usage) usage = chunk.usage;
+          // Nama dari respons dipakai hanya untuk tampilan (provider bisa
+          // melaporkan nama berbeda dari yang diminta, mis. tanpa prefix).
+          // Pemakaian dicatat pakai nama yang diminta agar cocok tabel harga.
           if (chunk.model) actualModel = chunk.model;
           const delta = chunk.choices?.[0]?.delta;
           if (delta?.content) {
@@ -368,7 +371,10 @@ chat.post('/stream', async (c) => {
       if (usage) {
         allUsage.prompt_tokens += usage.prompt_tokens ?? 0;
         allUsage.completion_tokens += usage.completion_tokens ?? 0;
-        recordUsage(user.id, actualModel, usage);
+        // Catat dengan nama model yang DIMINTA (id di /api/models), bukan nama
+        // dari respons — nama respons bisa berbeda (varian casing/prefix) dan
+        // tidak akan cocok dengan model_prices → biaya terhitung $0.
+        recordUsage(user.id, model, usage);
       }
 
       if (toolCalls.size === 0) {
