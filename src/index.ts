@@ -5,6 +5,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import db, { migrate } from './lib/db.js';
 import { config } from './lib/config.js';
+import { migrateProviderKeys } from './lib/providers.js';
 import { hashPassword } from './lib/auth.js';
 import auth from './api/auth.js';
 import chats from './api/chats.js';
@@ -17,6 +18,9 @@ import { providers } from './api/providers.js';
 import { syncPrices } from './lib/priceSync.js';
 
 migrate();
+
+// Enkripsikan API key provider yang masih plaintext (sekali saat start).
+migrateProviderKeys();
 
 // Auto-sync harga model saat start (fire-and-forget): isi harga untuk model
 // yang belum ada di tabel model_prices dari OpenRouter. Harga yang sudah

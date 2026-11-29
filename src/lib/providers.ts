@@ -1,15 +1,31 @@
 // Daftar provider API (OpenAI-compatible) + resolusi model id → provider.
 // Model dari provider default (env) tanpa namespace; provider lain ber-prefix
 // `<name>/`. Routing chat: cari provider yang namanya = segmen pertama id.
+// API key disimpan terenkripsi (AES-256-GCM, kunci dari AUTH_SECRET).
 import db from './db.js';
 import { config } from './config.js';
+import { decryptSecret, encryptSecret, isEncrypted } from './secretbox.js';
 
 export interface Provider {
   id: number;
   name: string;
   base_url: string;
-  api_key: string;
+  api_key: string; // sudah didekripsi — hanya di memori server
   is_active: number;
+}
+
+// Enkripsikan semua key plaintext lama — dijalankan sekali saat start.
+export function migrateProviderKeys(): void {
+  const rows = db.prepare('SELECT id, api_key FROM providers').all() as {
+    id: number;
+    api_key: string;
+  }[];
+  const upd = db.prepare('UPDATE providers SET api_key = ? WHERE id = ?');
+  for (const r of rows) {
+    if (r.api_key && !isEncrypted(r.api_key)) {
+      upd.run(encryptSecret(r.api_key), r.id);
+    }
+  }
 }
 
 export function listProviders(activeOnly = true): Provider[] {
@@ -18,8 +34,12 @@ export function listProviders(activeOnly = true): Provider[] {
       `SELECT id, name, base_url, api_key, is_active FROM providers
        ${activeOnly ? 'WHERE is_active = 1' : ''} ORDER BY id`
     )
-    .all() as Provider[];
-  return rows;
+    .all() as { id: number; name: string; base_url: string; api_key: string; is_active: number }[];
+  return rows.map((r) => {
+    const { value, ok } = decryptSecret(r.api_key);
+    if (!ok) console.error(`[providers] API key "${r.name}" gagal didekripsi — AUTH_SECRET berubah?`);
+    return { ...r, api_key: value };
+  });
 }
 
 export interface ResolvedProvider {
