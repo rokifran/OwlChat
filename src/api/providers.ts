@@ -74,8 +74,17 @@ providers.patch('/:id', async (c) => {
 });
 
 providers.delete('/:id', (c) => {
-  db.prepare('DELETE FROM providers WHERE id = ?').run(Number(c.req.param('id')));
-  return c.json({ ok: true });
+  const id = Number(c.req.param('id'));
+  const row = db.prepare('SELECT name FROM providers WHERE id = ?').get(id) as
+    | { name: string }
+    | undefined;
+  if (!row) return c.json({ error: 'Tidak ditemukan' }, 404);
+  // Harga model provider ini ikut terhapus (id model ber-prefix <name>/).
+  const prices = db
+    .prepare('DELETE FROM model_prices WHERE model LIKE ? || \'/%\'')
+    .run(row.name);
+  db.prepare('DELETE FROM providers WHERE id = ?').run(id);
+  return c.json({ ok: true, deletedPrices: prices.changes });
 });
 
 // Uji koneksi: /models harus jawab 200.

@@ -441,7 +441,7 @@ function ProviderAdmin() {
   }
 
   async function hapus(p: ApiProvider) {
-    if (!confirm(`Hapus provider "${p.name}"? Modelnya hilang dari daftar.`)) return;
+    if (!confirm(`Hapus provider "${p.name}"? Modelnya hilang dari daftar dan semua harga model provider ini ikut terhapus.`)) return;
     await fetch(`/api/admin/providers/${p.id}`, { method: 'DELETE' });
     void load();
   }
