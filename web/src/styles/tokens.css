@@ -138,6 +138,9 @@
   /* Decorative only (ghost "a" hairline). Never for text. */
   --ghost: #C0A88E;
 
+  --scrollbar-thumb: #D3C9B7;
+  --scrollbar-thumb-hover: #BFB3A0;
+
   --shadow-sm: 0 1px 2px rgba(43, 42, 38, 0.06);
   --shadow-md: 0 4px 16px rgba(43, 42, 38, 0.08);
   --shadow-lg: 0 20px 45px rgba(43, 42, 38, 0.10), 0 1px 3px rgba(43, 42, 38, 0.06);
@@ -201,6 +204,9 @@
   --hover-tint: rgba(244, 239, 230, 0.05);
 
   --ghost: #6B6457;
+
+  --scrollbar-thumb: #4A463E;
+  --scrollbar-thumb-hover: #5C574D;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35);
