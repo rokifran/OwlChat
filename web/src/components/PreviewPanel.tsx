@@ -41,11 +41,15 @@ export default function PreviewPanel({
 
   // Lebar panel — bisa ditarik penggunanya, dipersist di localStorage.
   const PREVIEW_MIN = 320;
-  const PREVIEW_MAX_RATIO = 0.7; // maks 70% viewport — chat tetap terbaca
   const PREVIEW_DEFAULT = 440;
+  // Maks: 50% viewport DAN maks 960px absolut — chat (kolom 48rem) tetap
+  // terbaca di layar besar maupun ultrawide.
+  const maxPreviewWidth = () =>
+    Math.max(PREVIEW_MIN, Math.min(Math.round(window.innerWidth * 0.5), 960));
   const [width, setWidth] = useState(() => {
     const saved = Number(localStorage.getItem('owlchat_preview_width'));
-    return saved >= PREVIEW_MIN ? saved : PREVIEW_DEFAULT;
+    if (saved < PREVIEW_MIN) return PREVIEW_DEFAULT;
+    return Math.min(saved, maxPreviewWidth());
   });
   const dragRef = useRef<{ startX: number; startW: number } | null>(null);
 
@@ -56,7 +60,7 @@ export default function PreviewPanel({
   const onResizeMove = (e: React.PointerEvent) => {
     const d = dragRef.current;
     if (!d) return;
-    const max = Math.max(PREVIEW_MIN, Math.round(window.innerWidth * PREVIEW_MAX_RATIO));
+    const max = maxPreviewWidth();
     setWidth(Math.min(max, Math.max(PREVIEW_MIN, d.startW + (d.startX - e.clientX))));
   };
   const onResizeEnd = (e: React.PointerEvent) => {
@@ -66,7 +70,7 @@ export default function PreviewPanel({
     (e.target as HTMLElement).releasePointerCapture(e.pointerId);
     // Hitung lebar final dari posisi terakhir — state `width` di closure
     // bisa basi karena React belum re-render saat pointerup.
-    const max = Math.max(PREVIEW_MIN, Math.round(window.innerWidth * PREVIEW_MAX_RATIO));
+    const max = maxPreviewWidth();
     const final = Math.min(max, Math.max(PREVIEW_MIN, d.startW + (d.startX - e.clientX)));
     setWidth(final);
     localStorage.setItem('owlchat_preview_width', String(final));
