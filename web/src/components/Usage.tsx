@@ -472,6 +472,31 @@ function PriceEditor() {
   const [outputP, setOutputP] = useState('');
   // Nama model yang sedang diedit (sudah ada di tabel) — mengubah label tombol.
   const editing = prices.some((p) => p.model === model.trim());
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+
+  async function sinkron() {
+    setSyncing(true);
+    setSyncMsg(null);
+    try {
+      const r = await fetch('/api/admin/prices/sync', { method: 'POST' });
+      const d = (await r.json()) as {
+        synced?: { model: string; inputPerMillion: number; outputPerMillion: number }[];
+        unmatched?: string[];
+        error?: string;
+      };
+      if (!r.ok) setSyncMsg(d.error ?? 'Sinkronisasi gagal');
+      else
+        setSyncMsg(
+          `${d.synced?.length ?? 0} harga diperbarui dari OpenRouter; ${
+            d.unmatched?.length ?? 0
+          } model tidak dikenali (combo/alias router — dihitung $0).`
+        );
+    } finally {
+      setSyncing(false);
+      void load();
+    }
+  }
 
   async function load() {
     const r = await fetch('/api/admin/prices');
@@ -573,7 +598,11 @@ function PriceEditor() {
           step="any"
         />
         <button disabled={!model || !inputP || !outputP}>{editing ? 'Perbarui' : 'Simpan'}</button>
+        <button type="button" disabled={syncing} onClick={() => void sinkron()}>
+          {syncing ? 'Menyinkronkan…' : 'Sinkronkan otomatis'}
+        </button>
       </form>
+      {syncMsg && <p className="usage-sync-msg">{syncMsg}</p>}
       {unpriced.length > 0 && (
         <div className="usage-unpriced">
           <p className="usage-unpriced-title">
