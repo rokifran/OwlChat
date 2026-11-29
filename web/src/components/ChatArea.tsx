@@ -10,6 +10,7 @@ import {
   FileCode,
   File,
   ArrowUp,
+  ChevronDown,
 } from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
 import EffortSelect from './EffortSelect';
@@ -129,6 +130,8 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
   );
   const [activeCp, setActiveCp] = useState<number | null>(null);
   const cpRaf = useRef(0);
+  // true saat user berada di dekat dasar percakapan.
+  const [atBottom, setAtBottom] = useState(true);
 
   // Item aktif = checkpoint terakhir yang berada di/dekat atas viewport.
   const handleCpScroll = () => {
@@ -145,7 +148,14 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
         if (el.getBoundingClientRect().top - scTop <= 140) active = m.id;
       }
       setActiveCp((prev) => (prev === active ? prev : active));
+      const bottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
+      setAtBottom((prev) => (prev === bottom ? prev : bottom));
     });
+  };
+
+  const scrollToBottom = () => {
+    const sc = scrollRef.current;
+    if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: 'smooth' });
   };
 
   const scrollToMsg = (id: number) => {
@@ -314,6 +324,17 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
             </button>
           ))}
         </nav>
+      )}
+      {!atBottom && (
+        <button
+          type="button"
+          className="chat-scrollbtn"
+          onClick={scrollToBottom}
+          aria-label="Ke pesan terakhir"
+          title="Ke pesan terakhir"
+        >
+          <ChevronDown size={18} aria-hidden="true" />
+        </button>
       )}
       <form className="chat-inputbar" onSubmit={onSubmit}>
         {pendingFiles.length > 0 && (

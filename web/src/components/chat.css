@@ -693,9 +693,38 @@
   background: var(--accent);
 }
 
+/* ---- Tombol ke pesan terakhir ---- */
+.chat-scrollbtn {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 130px;
+  z-index: var(--z-popover);
+  height: 36px;
+  width: 36px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-color);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--shadow-md);
+}
+
+.chat-scrollbtn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
 @media (max-width: 767px) {
   .chat-checkpoints {
     display: none;
+  }
+
+  .chat-scrollbtn {
+    bottom: 110px;
   }
 }
 
