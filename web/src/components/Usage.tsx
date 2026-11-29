@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Shield, Crown } from 'lucide-react';
+import { Shield, Crown, TriangleAlert } from 'lucide-react';
 import './usage.css';
 
 export interface Spent {
@@ -465,6 +465,8 @@ function PriceEditor() {
   const [prices, setPrices] = useState<
     { model: string; input_per_million: number; output_per_million: number }[]
   >([]);
+  // Model terpakai tapi belum ada harga — dihitung $0.
+  const [unpriced, setUnpriced] = useState<{ model: string; requests: number }[]>([]);
   const [model, setModel] = useState('');
   const [inputP, setInputP] = useState('');
   const [outputP, setOutputP] = useState('');
@@ -472,8 +474,12 @@ function PriceEditor() {
   async function load() {
     const r = await fetch('/api/admin/prices');
     if (r.ok) {
-      const d = (await r.json()) as { prices: typeof prices };
+      const d = (await r.json()) as {
+        prices: typeof prices;
+        unpriced?: typeof unpriced;
+      };
       setPrices(d.prices);
+      setUnpriced(d.unpriced ?? []);
     }
   }
   useEffect(() => {
@@ -541,6 +547,32 @@ function PriceEditor() {
         />
         <button disabled={!model || !inputP || !outputP}>Simpan</button>
       </form>
+      {unpriced.length > 0 && (
+        <div className="usage-unpriced">
+          <p className="usage-unpriced-title">
+            <TriangleAlert className="icon" size={14} aria-hidden="true" /> Model terpakai tapi belum ada
+            harga — biayanya dihitung $0:
+          </p>
+          <ul>
+            {unpriced.map((u) => (
+              <li key={u.model}>
+                <code>{u.model}</code>
+                <span className="usage-unpriced-req">{u.requests} req</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModel(u.model);
+                    setInputP('');
+                    setOutputP('');
+                  }}
+                >
+                  Set harga
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </>
   );
 }

@@ -168,6 +168,72 @@
   white-space: nowrap;
 }
 
+/* Peringatan model terpakai tanpa harga (dihitung $0). */
+.usage-unpriced {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+}
+
+.usage-unpriced-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--warning);
+}
+
+.usage-unpriced ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.usage-unpriced li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.usage-unpriced code {
+  font-family: var(--font-mono, monospace);
+  font-size: var(--fs-xs);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usage-unpriced-req {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.usage-unpriced li button {
+  margin-left: auto;
+  height: 26px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.usage-unpriced li button:hover {
+  background: var(--bg-hover);
+}
+
 /* Overlay + kartu dialog set batas (harian/mingguan/bulanan). */
 .usage-overlay {
   position: fixed;

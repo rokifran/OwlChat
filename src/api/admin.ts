@@ -155,7 +155,16 @@ admin.get('/prices', (c) => {
   const rows = db
     .prepare('SELECT model, input_per_million, output_per_million FROM model_prices ORDER BY model')
     .all();
-  return c.json({ prices: rows });
+  // Model yang sudah terpakai tapi belum ada harga — biaya tercatat $0.
+  const unpriced = db
+    .prepare(
+      `SELECT model, COUNT(*) AS requests
+       FROM usage_daily
+       WHERE model NOT IN (SELECT model FROM model_prices)
+       GROUP BY model ORDER BY requests DESC`
+    )
+    .all();
+  return c.json({ prices: rows, unpriced });
 });
 
 admin.put('/prices/:model', async (c) => {

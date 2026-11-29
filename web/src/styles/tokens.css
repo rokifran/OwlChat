@@ -113,6 +113,7 @@
   --danger: #B23A32;
   --danger-soft: rgba(178, 58, 50, 0.1);
   --warning: #8A6A1B;
+  --warning-soft: rgba(138, 106, 27, 0.12);
 
   --overlay-backdrop: rgba(20, 18, 16, 0.45);
 
@@ -183,6 +184,7 @@
   --danger: #E8786F;
   --danger-soft: rgba(232, 120, 111, 0.12);
   --warning: #D9A93E;
+  --warning-soft: rgba(217, 169, 62, 0.14);
 
   --overlay-backdrop: rgba(0, 0, 0, 0.55);
 
