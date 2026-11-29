@@ -57,6 +57,7 @@
   /* Layout */
   --sidebar-width: 260px;
   --sidebar-collapsed-width: 58px;
+  --chat-max-width: 48rem;
   --topbar-height: 45px;
   --content-max: 900px;
   --touch-target: 44px;
