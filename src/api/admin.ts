@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import db from '../lib/db.js';
+import fs from 'node:fs';
+import path from 'node:path';
 import { hashPassword } from '../lib/auth.js';
-import { requireAdmin, requireAuth } from './middleware.js';
+import { getAuthUser, requireAdmin, requireAuth } from './middleware.js';
 import { spentFor, limitsFor } from '../lib/quota.js';
 
 const admin = new Hono();
@@ -69,6 +71,34 @@ admin.patch('/users/:id', async (c) => {
   if (body.password) {
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(body.password), id);
   }
+  return c.json({ ok: true });
+});
+
+// Hapus user beserta seluruh datanya (chat, pesan, file, kuota).
+// Akun admin tidak boleh dihapus — cukup dibekukan lewat PATCH.
+admin.delete('/users/:id', (c) => {
+  const id = Number(c.req.param('id'));
+  const target = db
+    .prepare('SELECT id, username, is_admin FROM users WHERE id = ?')
+    .get(id) as { id: number; username: string; is_admin: number } | undefined;
+  if (!target) return c.json({ error: 'Tidak ditemukan' }, 404);
+  if (target.is_admin === 1) {
+    return c.json({ error: 'Akun admin tidak bisa dihapus — bekukan saja' }, 400);
+  }
+  const me = getAuthUser(c)!;
+  if (me.id === id) return c.json({ error: 'Tidak bisa menghapus akun sendiri' }, 400);
+
+  db.transaction(() => {
+    // chats TIDAK punya ON DELETE CASCADE ke users — hapus manual;
+    // messages ikut terhapus lewat CASCADE dari chats.
+    db.prepare('DELETE FROM chats WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  })();
+
+  // File fisik user — hapus direktorinya setelah baris DB bersih.
+  const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
+  fs.rmSync(path.join(base, 'files', String(id)), { recursive: true, force: true });
+
   return c.json({ ok: true });
 });
 

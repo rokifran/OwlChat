@@ -213,6 +213,18 @@ export function AdminView() {
     });
   }
 
+  async function hapus(user: { id: number; username: string }) {
+    if (!confirm(`Hapus akun "${user.username}" beserta semua chat & filenya? Tidak bisa dibatalkan.`)) return;
+    const r = await fetch(`/api/admin/users/${user.id}`, { method: 'DELETE' });
+    if (!r.ok) {
+      const d = (await r.json()) as { error?: string };
+      setError(d.error ?? 'Gagal menghapus user');
+      return;
+    }
+    setError(null);
+    void load();
+  }
+
   return (
     <div className="usage-page">
       <h2 className="usage-title">
@@ -249,6 +261,11 @@ export function AdminView() {
               <td className="usage-actions">
                 <button onClick={() => void toggle(u)}>{u.isActive ? 'Bekukan' : 'Aktifkan'}</button>
                 <button onClick={() => void setLimit(u)}>Set batas</button>
+                {!u.isAdmin && (
+                  <button className="usage-danger" onClick={() => void hapus(u)}>
+                    Hapus
+                  </button>
+                )}
               </td>
             </tr>
           ))}

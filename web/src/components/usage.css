@@ -108,6 +108,17 @@
   background: var(--bg-hover);
 }
 
+/* Aksi merusak (hapus user) — merah agar tidak tertukar dengan tombol aman. */
+.usage-actions .usage-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.usage-actions .usage-danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
 .usage-mcp {
   list-style: none;
   margin: 0;
