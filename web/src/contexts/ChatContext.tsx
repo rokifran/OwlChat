@@ -48,6 +48,8 @@ interface ChatState {
   stream: StreamState;
   defaultModel: string;
   models: string[];
+  favorites: string[];
+  toggleFavorite: (m: string) => void;
   model: string;
   setModel: (m: string) => void;
   effort: Effort;
@@ -85,6 +87,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     () => localStorage.getItem('owlchat_model') ?? ''
   );
   const [models, setModels] = useState<string[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
   const [model, setModelState] = useState(() => localStorage.getItem('owlchat_model') ?? '');
   const [effort, setEffortState] = useState<Effort>(() => {
     const v = localStorage.getItem('owlchat_effort');
@@ -119,11 +122,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     if (!user) return;
     fetch('/api/models')
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { models?: string[] } | null) => {
+      .then((d: { models?: string[]; favorites?: string[] } | null) => {
         if (d?.models?.length) {
           setModels(d.models);
           setModelState((m) => (m && d.models!.includes(m) ? m : d.models![0]!));
         }
+        if (d?.favorites) setFavorites(d.favorites);
       })
       .catch(() => {});
   }, [user]);
@@ -132,6 +136,22 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setModelState(m);
     localStorage.setItem('owlchat_model', m);
   }, []);
+
+  // Toggle favorit per user — optimis di klien, simpan ke server, rollback bila gagal.
+  const toggleFavorite = useCallback(
+    (m: string) => {
+      setFavorites((prev) => {
+        const next = prev.includes(m) ? prev.filter((f) => f !== m) : [...prev, m];
+        fetch('/api/models/favorites', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ favorites: next }),
+        }).catch(() => setFavorites(prev));
+        return next;
+      });
+    },
+    []
+  );
 
   const refreshChats = useCallback(async () => {
     const r = await fetch('/api/chats');
@@ -310,6 +330,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         stream,
         defaultModel,
         models,
+        favorites,
+        toggleFavorite,
         model,
         setModel,
         effort,

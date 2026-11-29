@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown, Search, Star } from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
 import './modelSelect.css';
 
-// Pemilih model dengan pencarian — pengganti <select> native agar
-// daftar panjang (50+ model) tetap mudah dinavigasi.
+// Pemilih model dengan pencarian + favorit per user. Favorit selalu
+// tampil paling atas (urutan favorit disimpan di server, bukan browser).
 export default function ModelSelect() {
-  const { models, model, setModel } = useChat();
+  const { models, favorites, toggleFavorite, model, setModel } = useChat();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
@@ -30,9 +30,10 @@ export default function ModelSelect() {
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return models;
-    return models.filter((m) => m.toLowerCase().includes(needle));
-  }, [models, q]);
+    const base = needle ? models.filter((m) => m.toLowerCase().includes(needle)) : models;
+    // Favorit dulu, lalu sisanya — urutan dalam masing-masing kelompok dipertahankan.
+    return [...base.filter((m) => favorites.includes(m)), ...base.filter((m) => !favorites.includes(m))];
+  }, [models, favorites, q]);
 
   return (
     <div className="model" ref={rootRef}>
@@ -80,7 +81,21 @@ export default function ModelSelect() {
                 }}
               >
                 <span className="model-item-name">{m}</span>
-                {m === model && <Check className="model-check" size={14} aria-hidden="true" />}
+                <span className="model-item-actions">
+                  <button
+                    type="button"
+                    className={`model-star${favorites.includes(m) ? ' fav' : ''}`}
+                    aria-label={favorites.includes(m) ? 'Hapus dari favorit' : 'Tambah ke favorit'}
+                    title={favorites.includes(m) ? 'Hapus dari favorit' : 'Tambah ke favorit'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleFavorite(m);
+                    }}
+                  >
+                    <Star size={14} aria-hidden="true" />
+                  </button>
+                  {m === model && <Check className="model-check" size={14} aria-hidden="true" />}
+                </span>
               </button>
             ))}
             {filtered.length === 0 && (

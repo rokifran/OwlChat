@@ -104,6 +104,35 @@
   min-width: 0;
 }
 
+.model-item-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.model-star {
+  background: none;
+  border: none;
+  padding: 2px;
+  cursor: pointer;
+  color: var(--text-tertiary);
+  display: inline-flex;
+  border-radius: var(--radius-sm);
+}
+
+.model-star:hover {
+  color: var(--accent);
+}
+
+.model-star.fav {
+  color: var(--accent);
+}
+
+.model-star.fav svg {
+  fill: currentColor;
+}
+
 .model-check {
   flex-shrink: 0;
   color: var(--accent);

@@ -1,26 +1,63 @@
 // /api/models — daftar model dari 9Router, plus /api/usage (pemakaianku).
 import { Hono } from 'hono';
 import { config } from '../lib/config.js';
+import db from '../lib/db.js';
 import { requireAuth } from './middleware.js';
 import { spentFor, limitsFor, checkQuota } from '../lib/quota.js';
 
 export const models = new Hono();
 models.use('*', requireAuth);
 
+const MAX_FAVORITES = 20;
+
+function readFavorites(userId: number): string[] {
+  const row = db
+    .prepare('SELECT favorite_models FROM users WHERE id = ?')
+    .get(userId) as { favorite_models: string } | undefined;
+  try {
+    const arr = JSON.parse(row?.favorite_models ?? '[]');
+    return Array.isArray(arr) ? arr.filter((m) => typeof m === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 models.get('/', async (c) => {
   try {
     const r = await fetch(`${config.routerBaseUrl}/models`, {
       headers: { Authorization: `Bearer ${config.routerApiKey}` },
     });
-    if (!r.ok) return c.json({ models: [config.defaultModel] });
+    if (!r.ok) return c.json({ models: [config.defaultModel], favorites: [] });
     const data = (await r.json()) as { data?: { id: string }[] };
     const ids = (data.data ?? []).map((m) => m.id);
     // Default model diurutkan paling atas.
     const rest = ids.filter((i) => i !== config.defaultModel).sort();
-    return c.json({ models: ids.includes(config.defaultModel) ? [config.defaultModel, ...rest] : rest });
+    const list = ids.includes(config.defaultModel) ? [config.defaultModel, ...rest] : rest;
+    // Favorit disaring: hanya id yang masih ada di daftar model router.
+    const available = new Set(list);
+    return c.json({
+      models: list,
+      favorites: readFavorites(c.get('user').id).filter((f) => available.has(f)),
+    });
   } catch {
-    return c.json({ models: [config.defaultModel] });
+    return c.json({ models: [config.defaultModel], favorites: [] });
   }
+});
+
+// Simpan model favorit user (menimpa seluruh daftar).
+models.put('/favorites', async (c) => {
+  const userId = c.get('user').id;
+  const body = await c.req.json<{ favorites?: unknown }>().catch(() => null);
+  const favs = body?.favorites;
+  if (!Array.isArray(favs) || favs.some((m) => typeof m !== 'string')) {
+    return c.json({ error: 'favorites harus array of string' }, 400);
+  }
+  const unique = [...new Set(favs as string[])].slice(0, MAX_FAVORITES);
+  db.prepare('UPDATE users SET favorite_models = ? WHERE id = ?').run(
+    JSON.stringify(unique),
+    userId
+  );
+  return c.json({ favorites: unique });
 });
 
 export const usage = new Hono();
