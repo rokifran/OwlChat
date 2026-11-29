@@ -41,6 +41,7 @@
   background: var(--accent);
 }
 
+.preview {
   /* Konstanta kertas dokumen — kertas selalu putih + tinta hitam di tema apa
      pun (seperti tampilan cetak Word/LibreOffice). Bukan warna UI. */
   --doc-paper: #ffffff;
@@ -53,8 +54,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  height: var(--topbar-height);
-  padding: 0 var(--space-3);
+  /* Napas vertikal & horizontal — kontrol tidak menempel ujung panel. */
+  min-height: var(--topbar-height);
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
 }
@@ -71,9 +73,10 @@
 
 .preview-actions {
   display: flex;
-  gap: var(--space-1);
+  gap: var(--space-2);
   flex-shrink: 0;
   align-items: center;
+  margin-left: var(--space-2);
 }
 
 /* Dropdown unduhan */
@@ -126,8 +129,8 @@
 }
 
 .preview-btn {
-  height: var(--touch-target);
-  min-width: var(--touch-target);
+  height: 36px;
+  min-width: 36px;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
