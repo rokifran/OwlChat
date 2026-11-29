@@ -38,6 +38,43 @@ export default function PreviewPanel({
   const [zoom, setZoom] = useState(1);
   const [docStyle, setDocStyle] = useState<DocPageStyle | null>(null);
   const [pdfBuf, setPdfBuf] = useState<ArrayBuffer | null>(null);
+
+  // Lebar panel — bisa ditarik penggunanya, dipersist di localStorage.
+  const PREVIEW_MIN = 320;
+  const PREVIEW_MAX_RATIO = 0.7; // maks 70% viewport — chat tetap terbaca
+  const PREVIEW_DEFAULT = 440;
+  const [width, setWidth] = useState(() => {
+    const saved = Number(localStorage.getItem('owlchat_preview_width'));
+    return saved >= PREVIEW_MIN ? saved : PREVIEW_DEFAULT;
+  });
+  const dragRef = useRef<{ startX: number; startW: number } | null>(null);
+
+  const onResizeStart = (e: React.PointerEvent) => {
+    dragRef.current = { startX: e.clientX, startW: width };
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onResizeMove = (e: React.PointerEvent) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const max = Math.max(PREVIEW_MIN, Math.round(window.innerWidth * PREVIEW_MAX_RATIO));
+    setWidth(Math.min(max, Math.max(PREVIEW_MIN, d.startW + (d.startX - e.clientX))));
+  };
+  const onResizeEnd = (e: React.PointerEvent) => {
+    const d = dragRef.current;
+    if (!d) return;
+    dragRef.current = null;
+    (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+    // Hitung lebar final dari posisi terakhir — state `width` di closure
+    // bisa basi karena React belum re-render saat pointerup.
+    const max = Math.max(PREVIEW_MIN, Math.round(window.innerWidth * PREVIEW_MAX_RATIO));
+    const final = Math.min(max, Math.max(PREVIEW_MIN, d.startW + (d.startX - e.clientX)));
+    setWidth(final);
+    localStorage.setItem('owlchat_preview_width', String(final));
+  };
+  const onResizeReset = () => {
+    setWidth(PREVIEW_DEFAULT);
+    localStorage.setItem('owlchat_preview_width', String(PREVIEW_DEFAULT));
+  };
   const [mdText, setMdText] = useState<string | null>(null);
   const [svgSrc, setSvgSrc] = useState<string | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -347,7 +384,19 @@ export default function PreviewPanel({
   if (!file) return null;
 
   return (
-    <aside className="preview">
+    <aside className="preview" style={{ width }}>
+      <div
+        className="preview-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Ubah lebar panel pratinjau"
+        title="Tarik untuk mengubah lebar (klik dua kali untuk reset)"
+        onPointerDown={onResizeStart}
+        onPointerMove={onResizeMove}
+        onPointerUp={onResizeEnd}
+        onPointerCancel={onResizeEnd}
+        onDoubleClick={onResizeReset}
+      />
       <header className="preview-head">
         <span className="preview-name" title={file.name}>
           {file.name}
