@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Wrench,
   Brain,
@@ -122,6 +122,38 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  // ---- Checkpoint navigasi pesan user (ala DeepSeek/Qwen) ----
+  const checkpoints = useMemo(
+    () => messages.filter((m) => m.role === 'user'),
+    [messages]
+  );
+  const [activeCp, setActiveCp] = useState<number | null>(null);
+  const cpRaf = useRef(0);
+
+  // Item aktif = checkpoint terakhir yang berada di/dekat atas viewport.
+  const handleCpScroll = () => {
+    if (cpRaf.current) return;
+    cpRaf.current = requestAnimationFrame(() => {
+      cpRaf.current = 0;
+      const sc = scrollRef.current;
+      if (!sc) return;
+      const scTop = sc.getBoundingClientRect().top;
+      let active: number | null = null;
+      for (const m of checkpoints) {
+        const el = sc.querySelector<HTMLElement>(`[data-mid="${m.id}"]`);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top - scTop <= 140) active = m.id;
+      }
+      setActiveCp((prev) => (prev === active ? prev : active));
+    });
+  };
+
+  const scrollToMsg = (id: number) => {
+    scrollRef.current
+      ?.querySelector<HTMLElement>(`[data-mid="${id}"]`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [messages, stream.streamContent]);
@@ -179,7 +211,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
           </button>
         </div>
       )}
-      <div className="chat-scroll" ref={scrollRef}>
+      <div className="chat-scroll" ref={scrollRef} onScroll={handleCpScroll}>
         {!activeChatId && messages.length === 0 && !stream.streaming && (
           <div className="chat-empty">
             <div className="chat-empty-logo" aria-hidden="true">
@@ -194,7 +226,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
         {messages.map((m) => {
           const sources = (m.toolCalls ?? []).flatMap((t) => t.sources ?? []);
           return (
-            <div key={m.id} className={`msg msg-${m.role}`}>
+            <div key={m.id} className={`msg msg-${m.role}`} data-mid={m.id}>
               {m.files && m.files.length > 0 && (
                 <div className="msg-files">
                   {m.files.map((f) => (
@@ -268,6 +300,21 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
           </div>
         )}
       </div>
+      {checkpoints.length >= 3 && (
+        <nav className="chat-checkpoints" aria-label="Lompat ke pesan">
+          {checkpoints.map((m) => (
+            <button
+              key={m.id}
+              className={`chat-cp${m.id === activeCp ? ' active' : ''}`}
+              onClick={() => scrollToMsg(m.id)}
+              title={m.content}
+            >
+              <span className="chat-cp-text">{m.content}</span>
+              <span className="chat-cp-dash" aria-hidden="true" />
+            </button>
+          ))}
+        </nav>
+      )}
       <form className="chat-inputbar" onSubmit={onSubmit}>
         {pendingFiles.length > 0 && (
           <div className="chat-files">
