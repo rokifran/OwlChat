@@ -69,6 +69,7 @@ export default function Markdown({ text }: { text: string }) {
   let codeLang = '';
   let quote: string[] = [];
   let para: string[] = [];
+  let table: string[] | null = null;
 
   const flushPara = (key: string) => {
     if (para.length) {
@@ -90,10 +91,64 @@ export default function Markdown({ text }: { text: string }) {
       quote = [];
     }
   };
+  const isTableSep = (l: string) =>
+    /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(l);
+  const flushTable = (key: string) => {
+    if (!table || table.length < 2) {
+      // Bukan tabel valid (tanpa baris pemisah) — kembalikan sebagai paragraf.
+      if (table) for (const l of table) para.push(l);
+      table = null;
+      flushPara(key);
+      return;
+    }
+    const cells = (row: string) =>
+      row
+        .trim()
+        .replace(/^\|/, '')
+        .replace(/\|$/, '')
+        // Pipe yang di-escape \| bukan pembatas kolom.
+        .replace(/\\\|/g, '\uE000')
+        .split('|')
+        .map((c) => c.trim().replace(/\uE000/g, '|'));
+    const header = cells(table[0]!);
+    const sep = cells(table[1]!);
+    const align = sep.map((s) =>
+      s.startsWith(':') && s.endsWith(':') ? 'center' : s.endsWith(':') ? 'right' : 'left'
+    );
+    const rows = table.slice(2).map(cells);
+    table = null;
+    blocks.push(
+      <div key={key} className="md-table-wrap">
+        <table className="md-table">
+          <thead>
+            <tr>
+              {header.map((h, i) => (
+                <th key={i} style={{ textAlign: align[i] ?? 'left' }}>
+                  {inline(h, `${key}-h${i}`)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, ri) => (
+              <tr key={ri}>
+                {header.map((_, ci) => (
+                  <td key={ci} style={{ textAlign: align[ci] ?? 'left' }}>
+                    {inline(r[ci] ?? '', `${key}-r${ri}c${ci}`)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
   const flushAll = (key: string) => {
     flushPara(key);
     flushList(key);
     flushQuote(key);
+    flushTable(key);
   };
 
   for (let idx = 0; idx < lines.length; idx++) {
@@ -137,6 +192,7 @@ export default function Markdown({ text }: { text: string }) {
     if (quoteLine) {
       flushPara(key);
       flushList(key);
+      flushTable(key);
       quote.push(quoteLine[1] ?? '');
       continue;
     }
@@ -150,6 +206,7 @@ export default function Markdown({ text }: { text: string }) {
     if (ul || ol) {
       flushPara(key);
       flushQuote(key);
+      flushTable(key);
       const ordered = Boolean(ol);
       if (list.length && listOrdered !== ordered) flushList(key);
       listOrdered = ordered;
@@ -158,6 +215,23 @@ export default function Markdown({ text }: { text: string }) {
     }
     if (!line.trim()) {
       flushAll(key);
+      continue;
+    }
+    // Tabel GFM: baris `|...|` diikuti baris pemisah `|---|---|`.
+    if (table !== null) {
+      if (line.trim().startsWith('|')) {
+        (table as string[]).push(line);
+        continue;
+      }
+      flushTable(key);
+    } else if (
+      line.trim().startsWith('|') &&
+      idx + 1 < lines.length &&
+      isTableSep(lines[idx + 1]!)
+    ) {
+      flushAll(key);
+      table = [line, lines[idx + 1]!];
+      idx++; // separator sudah dikonsumsi
       continue;
     }
     flushList(key);
