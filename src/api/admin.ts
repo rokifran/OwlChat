@@ -60,13 +60,18 @@ admin.post('/users', async (c) => {
 
 admin.patch('/users/:id', async (c) => {
   const id = Number(c.req.param('id'));
-  const target = db.prepare('SELECT id FROM users WHERE id = ?').get(id);
+  const target = db.prepare('SELECT id, is_admin FROM users WHERE id = ?').get(id) as
+    | { id: number; is_admin: number }
+    | undefined;
   if (!target) return c.json({ error: 'Tidak ditemukan' }, 404);
   const body = await c.req
     .json<{ isActive?: boolean; password?: string }>()
     .catch(() => null);
   if (!body) return c.json({ error: 'Body tidak valid' }, 400);
   if (body.isActive !== undefined) {
+    if (target.is_admin === 1 && !body.isActive) {
+      return c.json({ error: 'Akun admin tidak bisa dibekukan' }, 400);
+    }
     db.prepare('UPDATE users SET is_active = ? WHERE id = ?').run(body.isActive ? 1 : 0, id);
   }
   if (body.password) {

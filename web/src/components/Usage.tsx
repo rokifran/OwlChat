@@ -298,7 +298,9 @@ export function AdminView() {
                 </span>
               </td>
               <td className="usage-actions">
-                <button onClick={() => void toggle(u)}>{u.isActive ? 'Bekukan' : 'Aktifkan'}</button>
+                {!u.isAdmin && (
+                  <button onClick={() => void toggle(u)}>{u.isActive ? 'Bekukan' : 'Aktifkan'}</button>
+                )}
                 <button onClick={() => openLimit(u)}>Set batas</button>
                 {!u.isAdmin && (
                   <button className="usage-danger" onClick={() => void hapus(u)}>
