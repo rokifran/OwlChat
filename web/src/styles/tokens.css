@@ -114,6 +114,8 @@
   --danger-soft: rgba(178, 58, 50, 0.1);
   --warning: #8A6A1B;
 
+  --overlay-backdrop: rgba(20, 18, 16, 0.45);
+
   --label-terracotta: #A34A2C;
   --label-biru: #2F5D7C;
   --label-olive: #55632F;
@@ -181,6 +183,8 @@
   --danger: #E8786F;
   --danger-soft: rgba(232, 120, 111, 0.12);
   --warning: #D9A93E;
+
+  --overlay-backdrop: rgba(0, 0, 0, 0.55);
 
   --label-terracotta: #E08A6C;
   --label-biru: #8FB7D1;

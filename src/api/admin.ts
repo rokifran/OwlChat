@@ -36,6 +36,7 @@ admin.get('/users', (c) => {
       isActive: u.is_active === 1,
       createdAt: u.created_at,
       spentTotalUsd: spentMap.get(u.id) ?? 0,
+      limits: limitsFor(u.id),
     })),
   });
 });

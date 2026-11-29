@@ -158,11 +158,23 @@ function MyUsage() {
 // Dashboard admin 👑 — daftar user + batas + statistik + harga model.
 export function AdminView() {
   const [users, setUsers] = useState<
-    { id: number; username: string; isAdmin: boolean; isActive: boolean; spentTotalUsd: number }[]
+    {
+      id: number;
+      username: string;
+      isAdmin: boolean;
+      isActive: boolean;
+      spentTotalUsd: number;
+      limits: Record<string, number>;
+    }[]
   >([]);
   const [name, setName] = useState('');
   const [pass, setPass] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Dialog set batas — user yang sedang diedit + nilai 3 periode (string kosong = tanpa batas).
+  const [limitUser, setLimitUser] = useState<{ id: number; username: string } | null>(null);
+  const [dailyV, setDailyV] = useState('');
+  const [weeklyV, setWeeklyV] = useState('');
+  const [monthlyV, setMonthlyV] = useState('');
 
   async function load() {
     const r = await fetch('/api/admin/users');
@@ -201,16 +213,28 @@ export function AdminView() {
     void load();
   }
 
-  async function setLimit(user: { id: number; username: string }) {
-    const v = prompt(`Batas bulanan USD untuk ${user.username} (kosong = batal):`);
-    if (v === null) return;
-    const monthly = Number(v);
-    if (!Number.isFinite(monthly) || monthly <= 0) return;
-    await fetch(`/api/admin/users/${user.id}/limits`, {
+  function openLimit(user: { id: number; username: string; limits: Record<string, number> }) {
+    setLimitUser(user);
+    setDailyV(user.limits.daily ? String(user.limits.daily) : '');
+    setWeeklyV(user.limits.weekly ? String(user.limits.weekly) : '');
+    setMonthlyV(user.limits.monthly ? String(user.limits.monthly) : '');
+  }
+
+  async function saveLimit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!limitUser) return;
+    // Kosong = hapus batas periode itu (null). Angka <= 0 dianggap kosong.
+    const num = (s: string) => {
+      const v = Number(s.replace(',', '.'));
+      return s.trim() !== '' && Number.isFinite(v) && v > 0 ? v : null;
+    };
+    await fetch(`/api/admin/users/${limitUser.id}/limits`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ monthly }),
+      body: JSON.stringify({ daily: num(dailyV), weekly: num(weeklyV), monthly: num(monthlyV) }),
     });
+    setLimitUser(null);
+    void load();
   }
 
   async function hapus(user: { id: number; username: string }) {
@@ -241,6 +265,7 @@ export function AdminView() {
           <tr>
             <th>User</th>
             <th>Total biaya</th>
+            <th>Batas (H/M/B)</th>
             <th>Status</th>
             <th>Aksi</th>
           </tr>
@@ -253,6 +278,10 @@ export function AdminView() {
                 {u.isAdmin && <Crown className="icon" size={13} aria-hidden="true" style={{ marginLeft: 6, verticalAlign: '-2px' }} />}
               </td>
               <td>{usd(u.spentTotalUsd)}</td>
+              <td className="usage-limits">
+                {u.limits.daily ? `$${u.limits.daily}` : '–'} / {u.limits.weekly ? `$${u.limits.weekly}` : '–'} /{' '}
+                {u.limits.monthly ? `$${u.limits.monthly}` : '–'}
+              </td>
               <td>
                 <span className={u.isActive ? 'usage-ok' : 'usage-over'}>
                   {u.isActive ? 'aktif' : 'bekukan'}
@@ -260,7 +289,7 @@ export function AdminView() {
               </td>
               <td className="usage-actions">
                 <button onClick={() => void toggle(u)}>{u.isActive ? 'Bekukan' : 'Aktifkan'}</button>
-                <button onClick={() => void setLimit(u)}>Set batas</button>
+                <button onClick={() => openLimit(u)}>Set batas</button>
                 {!u.isAdmin && (
                   <button className="usage-danger" onClick={() => void hapus(u)}>
                     Hapus
@@ -275,6 +304,47 @@ export function AdminView() {
       <McpAdmin />
       <h3 className="usage-subtitle">Tabel harga model (USD per juta token)</h3>
       <PriceEditor />
+      {limitUser && (
+        <form className="usage-dialog" onSubmit={saveLimit}>
+          <h4>Batas biaya — {limitUser.username}</h4>
+          <div className="usage-dialog-grid">
+            <label>
+              Harian (USD)
+              <input
+                inputMode="decimal"
+                value={dailyV}
+                onChange={(e) => setDailyV(e.target.value)}
+                placeholder="tanpa batas"
+              />
+            </label>
+            <label>
+              Mingguan (USD)
+              <input
+                inputMode="decimal"
+                value={weeklyV}
+                onChange={(e) => setWeeklyV(e.target.value)}
+                placeholder="tanpa batas"
+              />
+            </label>
+            <label>
+              Bulanan (USD)
+              <input
+                inputMode="decimal"
+                value={monthlyV}
+                onChange={(e) => setMonthlyV(e.target.value)}
+                placeholder="tanpa batas"
+              />
+            </label>
+          </div>
+          <p className="usage-dialog-hint">Kosongkan untuk menghapus batas periode itu. ≥80% → peringatan, ≥100% → diblokir.</p>
+          <div className="usage-dialog-actions">
+            <button type="button" onClick={() => setLimitUser(null)}>
+              Batal
+            </button>
+            <button type="submit">Simpan</button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }
