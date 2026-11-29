@@ -13,6 +13,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
+import ModelSelect from './ModelSelect';
 import EffortSelect from './EffortSelect';
 import Markdown from './Markdown';
 import './chat.css';
@@ -107,9 +108,6 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     stream,
     send,
     activeChatId,
-    models,
-    model,
-    setModel,
     quotaWarning,
     quotaBlocked,
     dismissQuotaWarning,
@@ -189,18 +187,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
         <button className="chat-menu" aria-label="Buka menu" onClick={onOpenMenu}>
           <Menu className="icon" size={18} aria-hidden="true" />
         </button>
-        <select
-          className="chat-model"
-          value={model}
-          onChange={(e) => setModel(e.target.value)}
-          aria-label="Model"
-        >
-          {models.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </select>
+        <ModelSelect />
         <EffortSelect />
       </header>
       {quotaBlocked && (
