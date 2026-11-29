@@ -33,6 +33,16 @@ function Shell() {
   const { user, loading } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [page, setPage] = useState<'chat' | 'usage' | 'admin'>('chat');
+  // Sidebar desktop: collapsed dipersist di localStorage (rail icon-only).
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem('owlchat_sidebar') === 'collapsed'
+  );
+  const toggleCollapse = () =>
+    setCollapsed((c) => {
+      const next = !c;
+      localStorage.setItem('owlchat_sidebar', next ? 'collapsed' : 'open');
+      return next;
+    });
 
   if (loading) {
     return <div className="splash-loading">Memuat…</div>;
@@ -55,8 +65,14 @@ function Shell() {
           </div>
         </div>
       )}
-      <div className="app-sidebar-desktop">
-        <Sidebar page={page} setPage={setPage} themeButton={<ThemeButton />} />
+      <div className={`app-sidebar-desktop${collapsed ? ' collapsed' : ''}`}>
+        <Sidebar
+          page={page}
+          setPage={setPage}
+          themeButton={<ThemeButton />}
+          collapsed={collapsed}
+          onToggleCollapse={toggleCollapse}
+        />
       </div>
       <div className="app-main">
         {page === 'chat' && <ChatArea onOpenMenu={() => setMenuOpen(true)} />}
