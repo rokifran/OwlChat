@@ -234,6 +234,11 @@
   background: var(--bg-hover);
 }
 
+/* Baris harga yang sedang diedit di form. */
+.usage-row-editing td {
+  background: var(--accent-soft);
+}
+
 /* Overlay + kartu dialog set batas (harian/mingguan/bulanan). */
 .usage-overlay {
   position: fixed;

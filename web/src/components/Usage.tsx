@@ -470,6 +470,8 @@ function PriceEditor() {
   const [model, setModel] = useState('');
   const [inputP, setInputP] = useState('');
   const [outputP, setOutputP] = useState('');
+  // Nama model yang sedang diedit (sudah ada di tabel) — mengubah label tombol.
+  const editing = prices.some((p) => p.model === model.trim());
 
   async function load() {
     const r = await fetch('/api/admin/prices');
@@ -488,7 +490,7 @@ function PriceEditor() {
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    await fetch(`/api/admin/prices/${encodeURIComponent(model)}`, {
+    await fetch(`/api/admin/prices/${encodeURIComponent(model.trim())}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -502,6 +504,24 @@ function PriceEditor() {
     void load();
   }
 
+  function edit(p: { model: string; input_per_million: number; output_per_million: number }) {
+    setModel(p.model);
+    setInputP(String(p.input_per_million));
+    setOutputP(String(p.output_per_million));
+  }
+
+  async function hapus(modelName: string) {
+    if (!confirm(`Hapus harga ${modelName}? Pemakaian berikutnya dihitung $0.`)) return;
+    await fetch(`/api/admin/prices/${encodeURIComponent(modelName)}`, { method: 'DELETE' });
+    // Kalau yang dihapus sedang diedit, bersihkan form.
+    if (model.trim() === modelName) {
+      setModel('');
+      setInputP('');
+      setOutputP('');
+    }
+    void load();
+  }
+
   return (
     <>
       <table className="usage-table">
@@ -510,19 +530,26 @@ function PriceEditor() {
             <th>Model</th>
             <th>Input /jt</th>
             <th>Output /jt</th>
+            <th>Aksi</th>
           </tr>
         </thead>
         <tbody>
           {prices.map((p) => (
-            <tr key={p.model}>
+            <tr key={p.model} className={p.model === model.trim() ? 'usage-row-editing' : undefined}>
               <td>{p.model}</td>
               <td>${p.input_per_million}</td>
               <td>${p.output_per_million}</td>
+              <td className="usage-actions">
+                <button onClick={() => edit(p)}>Edit</button>
+                <button className="usage-danger" onClick={() => void hapus(p.model)}>
+                  Hapus
+                </button>
+              </td>
             </tr>
           ))}
           {prices.length === 0 && (
             <tr>
-              <td colSpan={3} className="usage-empty">
+              <td colSpan={4} className="usage-empty">
                 Belum ada harga — tambahkan di bawah.
               </td>
             </tr>
@@ -545,7 +572,7 @@ function PriceEditor() {
           type="number"
           step="any"
         />
-        <button disabled={!model || !inputP || !outputP}>Simpan</button>
+        <button disabled={!model || !inputP || !outputP}>{editing ? 'Perbarui' : 'Simpan'}</button>
       </form>
       {unpriced.length > 0 && (
         <div className="usage-unpriced">
