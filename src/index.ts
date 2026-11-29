@@ -13,8 +13,20 @@ import admin from './api/admin.js';
 import filesApi from './api/files.js';
 import { adminMcp, userMcp } from './api/mcpServers.js';
 import { models, usage } from './api/models.js';
+import { syncPrices } from './lib/priceSync.js';
 
 migrate();
+
+// Auto-sync harga model saat start (fire-and-forget): isi harga untuk model
+// yang belum ada di tabel model_prices dari OpenRouter. Harga yang sudah
+// ada (mis. diset manual) tidak ditimpa — timpa penuh lewat tombol admin.
+void syncPrices(false)
+  .then((r) => {
+    if (r.synced.length > 0) {
+      console.log(`[price-sync] ${r.synced.length} harga model terisi dari OpenRouter`);
+    }
+  })
+  .catch((err) => console.error('[price-sync] dilewati:', (err as Error).message));
 
 // Jangan biarkan error async (mis. klien memutus stream SSE) mematikan server.
 process.on('unhandledRejection', (err) => console.error('[unhandledRejection]', err));

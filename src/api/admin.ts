@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import db from '../lib/db.js';
-import { config } from '../lib/config.js';
+import { syncPrices } from '../lib/priceSync.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { hashPassword } from '../lib/auth.js';
@@ -194,69 +194,15 @@ admin.delete('/prices/:model', (c) => {
 });
 
 // Sinkronkan harga dari OpenRouter (publik): cocokkan id model router
-// (buatang prefix cmc/openrouter/ocg, case-insensitive) lalu upsert.
+// (strip prefix wrapper + suffix match) lalu upsert penuh.
 // Model yang tidak cocok (combo internal router) dibiarkan — tetap dihitung $0.
 admin.post('/prices/sync', async (c) => {
-  let routerIds: string[];
   try {
-    const r = await fetch(`${config.routerBaseUrl}/models`, {
-      headers: { Authorization: `Bearer ${config.routerApiKey}` },
-      signal: AbortSignal.timeout(10_000),
-    });
-    const d = (await r.json()) as { data?: { id: string }[] };
-    routerIds = (d.data ?? []).map((m) => m.id);
-  } catch {
-    return c.json({ error: 'Gagal mengambil daftar model dari router' }, 502);
+    const result = await syncPrices(true);
+    return c.json(result);
+  } catch (err) {
+    return c.json({ error: (err as Error).message }, 502);
   }
-
-  let orModels: { id: string; pricing?: { prompt?: string; completion?: string } }[] = [];
-  try {
-    const r = await fetch('https://openrouter.ai/api/v1/models', {
-      signal: AbortSignal.timeout(10_000),
-    });
-    const d = (await r.json()) as { data?: typeof orModels };
-    orModels = d.data ?? [];
-  } catch {
-    return c.json({ error: 'Gagal mengambil harga dari OpenRouter' }, 502);
-  }
-  // Per juta token = harga per token × 1e6. Map id-lowercase → [in, out].
-  const orMap = new Map<string, [number, number]>();
-  for (const m of orModels) {
-    const inUsd = Number(m.pricing?.prompt);
-    const outUsd = Number(m.pricing?.completion);
-    if (Number.isFinite(inUsd) && Number.isFinite(outUsd)) {
-      orMap.set(m.id.toLowerCase(), [inUsd * 1e6, outUsd * 1e6]);
-    }
-  }
-
-  const upsert = db.prepare(
-    `INSERT INTO model_prices (model, input_per_million, output_per_million) VALUES (?, ?, ?)
-     ON CONFLICT(model) DO UPDATE SET input_per_million = excluded.input_per_million,
-       output_per_million = excluded.output_per_million, updated_at = datetime('now')`
-  );
-  const synced: { model: string; inputPerMillion: number; outputPerMillion: number }[] = [];
-  const unmatched: string[] = [];
-  const seen = new Set<string>();
-  for (const id of routerIds) {
-    let s = id;
-    for (const p of ['cmc/', 'openrouter/', 'ocg/']) {
-      if (s.startsWith(p)) s = s.slice(p.length);
-    }
-    const hit = orMap.get(s.toLowerCase());
-    if (!hit || seen.has(id)) {
-      unmatched.push(id);
-      continue;
-    }
-    seen.add(id);
-    const [inUsd, outUsd] = hit;
-    if (!Number.isFinite(inUsd) || !Number.isFinite(outUsd)) {
-      unmatched.push(id);
-      continue;
-    }
-    upsert.run(id, inUsd, outUsd);
-    synced.push({ model: id, inputPerMillion: inUsd, outputPerMillion: outUsd });
-  }
-  return c.json({ synced, unmatched });
 });
 
 export default admin;
