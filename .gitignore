@@ -10,4 +10,21 @@ data/
 .dev.vars
 __pycache__/
 *.pyc
+# graphify
+graphify-out/
+
+# Konfigurasi agent & editor pribadi (tidak untuk repo opensource)
+.opencode/
+AGENTS.md
+.claude/
+.cursor/
+.vscode/
+.idea/
+.windsurf/
+.copilot/
+.codeium/
+.aider*
+.graphifyrc
+catatan_pribadi.md
+
 .venv/
