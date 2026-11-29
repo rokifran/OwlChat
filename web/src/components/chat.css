@@ -614,8 +614,22 @@
 }
 
 @media (max-width: 767px) {
+  .chat-top {
+    padding: 0 var(--space-2);
+    gap: var(--space-1);
+  }
+
   .chat-menu {
     display: block;
+    flex-shrink: 0;
+  }
+
+  /* Model menyusut mengikuti ruang, effort tetap utuh & mudah disentuh. */
+  .chat-model {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    font-size: var(--fs-xs);
   }
 
   .chat-scroll {

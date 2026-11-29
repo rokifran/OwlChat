@@ -1,6 +1,11 @@
 /* Dropdown effort — inline SVG flat, token Parasti, tanpa emoji. */
 .effort {
   position: relative;
+  flex-shrink: 0;
+}
+
+.effort-short {
+  display: none;
 }
 
 .effort-btn {
@@ -80,4 +85,25 @@
 .effort-check {
   margin-left: auto;
   color: var(--accent);
+}
+
+/* Mobile: target sentuh 44px, label pendek tanpa chevron agar muat. */
+@media (max-width: 767px) {
+  .effort-btn {
+    height: var(--touch-target);
+    padding: 0 var(--space-2);
+  }
+
+  .effort-full,
+  .effort-chevron {
+    display: none;
+  }
+
+  .effort-short {
+    display: inline;
+  }
+
+  .effort-menu {
+    right: 0;
+  }
 }

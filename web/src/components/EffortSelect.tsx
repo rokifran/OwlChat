@@ -46,7 +46,8 @@ export default function EffortSelect() {
         onClick={() => setOpen((o) => !o)}
       >
         <EffortIcon value={current.value} />
-        <span>{current.label}</span>
+        <span className="effort-full">{current.label}</span>
+        <span className="effort-short">{current.short}</span>
         <span className="effort-chevron" aria-hidden="true">
           ▾
         </span>

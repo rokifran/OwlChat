@@ -35,10 +35,10 @@ interface StreamState {
 }
 
 export type Effort = 'low' | 'medium' | 'high';
-export const EFFORTS: { value: Effort; label: string }[] = [
-  { value: 'low', label: 'Cepat (low)' },
-  { value: 'medium', label: 'Seimbang (medium)' },
-  { value: 'high', label: 'Mendalam (high)' },
+export const EFFORTS: { value: Effort; label: string; short: string }[] = [
+  { value: 'low', label: 'Cepat (low)', short: 'Cepat' },
+  { value: 'medium', label: 'Seimbang (medium)', short: 'Seimbang' },
+  { value: 'high', label: 'Mendalam (high)', short: 'Mendalam' },
 ];
 
 interface ChatState {
