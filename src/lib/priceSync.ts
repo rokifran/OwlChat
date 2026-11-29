@@ -2,7 +2,7 @@
 // Dipakai dua arah: tombol admin (timpa penuh) dan auto-sync saat server
 // start (isi yang belum ada harga saja) — agar deploy baru langsung terharga.
 import db from './db.js';
-import { config } from './config.js';
+import { defaultProvider, fetchProviderModels, listProviders } from './providers.js';
 
 export interface SyncResult {
   synced: { model: string; inputPerMillion: number; outputPerMillion: number }[];
@@ -12,11 +12,15 @@ export interface SyncResult {
 const OPENROUTER_MODELS = 'https://openrouter.ai/api/v1/models';
 
 // Pencocokan id router → id OpenRouter:
-// 1. Buang prefix wrapper router (cmc/, openrouter/, ocg/, dst.) berulang.
+// 1. Buang prefix namespace provider + wrapper router berulang.
 // 2. Cocok persis (case-insensitive) ke id OpenRouter.
 // 3. Kalau tidak ada, cocok akhiran: "glm-5.3-flash" → "z-ai/glm-5.3-flash"
 //    (alias satu model yang sama di provider berbeda → harga sama).
-function matchOpenRouter(orMap: Map<string, [number, number]>, routerId: string): [number, number] | null {
+function matchOpenRouter(
+  orMap: Map<string, [number, number]>,
+  routerId: string,
+  strippable: Set<string>
+): [number, number] | null {
   let s = routerId;
   for (;;) {
     const slash = s.indexOf('/');
@@ -24,7 +28,7 @@ function matchOpenRouter(orMap: Map<string, [number, number]>, routerId: string)
     // hanya prefix wrapper yang aman dibuang — dikenali dari mapping.
     if (slash === -1) break;
     const head = s.slice(0, slash);
-    if (WRAPPER_PREFIXES.has(head)) s = s.slice(slash + 1);
+    if (strippable.has(head.toLowerCase())) s = s.slice(slash + 1);
     else break;
   }
   const lower = s.toLowerCase();
@@ -37,21 +41,39 @@ function matchOpenRouter(orMap: Map<string, [number, number]>, routerId: string)
 }
 
 // Prefix wrapper yang dikenal — alias router untuk model yang sama di
-// backend berbeda. Ditambah sesuai kebutuhan; suffix-match menutup sisanya.
+// backend berbeda. Nama provider juga ikut strippable (dinamis).
 const WRAPPER_PREFIXES = new Set(['cmc', 'openrouter', 'ocg']);
 
 export async function syncPrices(overwrite: boolean): Promise<SyncResult> {
-  let routerIds: string[];
-  try {
-    const r = await fetch(`${config.routerBaseUrl}/models`, {
-      headers: { Authorization: `Bearer ${config.routerApiKey}` },
-      signal: AbortSignal.timeout(10_000),
-    });
-    const d = (await r.json()) as { data?: { id: string }[] };
-    routerIds = (d.data ?? []).map((m) => m.id);
-  } catch {
-    throw new Error('Gagal mengambil daftar model dari router');
+  // Semua model dari semua provider aktif, dengan namespace yang sama seperti /api/models.
+  const providers = [
+    defaultProvider(),
+    ...listProviders().map((p) => ({
+      name: p.name,
+      baseUrl: p.base_url.replace(/\/+$/, ''),
+      apiKey: p.api_key,
+    })),
+  ];
+  const routerIds: string[] = [];
+  const seen = new Set<string>();
+  for (const p of providers) {
+    try {
+      for (const id of await fetchProviderModels(p)) {
+        const full = p.name ? `${p.name}/${id}` : id;
+        if (!seen.has(full)) {
+          seen.add(full);
+          routerIds.push(full);
+        }
+      }
+    } catch {
+      // Provider tak terjangkau → lewati.
+    }
   }
+  if (routerIds.length === 0) throw new Error('Tidak ada model dari provider manapun');
+
+  // Namespace provider + wrapper dikenal = strippable saat mencocokkan.
+  const strippable = new Set(WRAPPER_PREFIXES);
+  for (const p of listProviders()) strippable.add(p.name.toLowerCase());
 
   let orModels: { id: string; pricing?: { prompt?: string; completion?: string } }[] = [];
   try {
@@ -82,11 +104,8 @@ export async function syncPrices(overwrite: boolean): Promise<SyncResult> {
   );
 
   const result: SyncResult = { synced: [], unmatched: [] };
-  const seen = new Set<string>();
   for (const id of routerIds) {
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const hit = matchOpenRouter(orMap, id);
+    const hit = matchOpenRouter(orMap, id, strippable);
     if (!hit) {
       result.unmatched.push(id);
       continue;

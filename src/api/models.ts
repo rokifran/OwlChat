@@ -1,9 +1,10 @@
-// /api/models — daftar model dari 9Router, plus /api/usage (pemakaianku).
+// /api/models — daftar model dari semua provider aktif, plus /api/usage.
 import { Hono } from 'hono';
 import { config } from '../lib/config.js';
 import db from '../lib/db.js';
 import { requireAuth } from './middleware.js';
 import { spentFor, limitsFor, checkQuota } from '../lib/quota.js';
+import { defaultProvider, fetchProviderModels, listProviders } from '../lib/providers.js';
 
 export const models = new Hono();
 models.use('*', requireAuth);
@@ -23,25 +24,45 @@ function readFavorites(userId: number): string[] {
 }
 
 models.get('/', async (c) => {
-  try {
-    const r = await fetch(`${config.routerBaseUrl}/models`, {
-      headers: { Authorization: `Bearer ${config.routerApiKey}` },
-    });
-    if (!r.ok) return c.json({ models: [config.defaultModel], favorites: [] });
-    const data = (await r.json()) as { data?: { id: string }[] };
-    const ids = (data.data ?? []).map((m) => m.id);
-    // Default model diurutkan paling atas.
-    const rest = ids.filter((i) => i !== config.defaultModel).sort();
-    const list = ids.includes(config.defaultModel) ? [config.defaultModel, ...rest] : rest;
-    // Favorit disaring: hanya id yang masih ada di daftar model router.
-    const available = new Set(list);
-    return c.json({
-      models: list,
-      favorites: readFavorites(c.get('user').id).filter((f) => available.has(f)),
-    });
-  } catch {
-    return c.json({ models: [config.defaultModel], favorites: [] });
+  const defaults: { models: string[]; favorites: string[] } = {
+    models: [config.defaultModel],
+    favorites: [],
+  };
+  // Provider default (env) tanpa prefix; provider lain ber-prefix `<name>/`.
+  const providers = [defaultProvider(), ...listProviders().map((p) => ({
+    name: p.name,
+    baseUrl: p.base_url.replace(/\/+$/, ''),
+    apiKey: p.api_key,
+  }))];
+  const list: string[] = [];
+  const seen = new Set<string>();
+  for (const p of providers) {
+    let ids: string[];
+    try {
+      ids = await fetchProviderModels(p);
+    } catch {
+      continue; // provider gagal dijangkau → lewati, jangan tampilkan.
+    }
+    for (const id of ids) {
+      const full = p.name ? `${p.name}/${id}` : id;
+      if (!seen.has(full)) {
+        seen.add(full);
+        list.push(full);
+      }
+    }
   }
+  if (list.length === 0) return c.json(defaults);
+  // Default model diurutkan paling atas.
+  const rest = list.filter((i) => i !== config.defaultModel).sort();
+  const sorted = list.includes(config.defaultModel)
+    ? [config.defaultModel, ...rest]
+    : rest;
+  // Favorit disaring: hanya id yang masih tersedia.
+  const available = new Set(sorted);
+  return c.json({
+    models: sorted,
+    favorites: readFavorites(c.get('user').id).filter((f) => available.has(f)),
+  });
 });
 
 // Simpan model favorit user (menimpa seluruh daftar).

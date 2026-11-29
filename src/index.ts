@@ -13,6 +13,7 @@ import admin from './api/admin.js';
 import filesApi from './api/files.js';
 import { adminMcp, userMcp } from './api/mcpServers.js';
 import { models, usage } from './api/models.js';
+import { providers } from './api/providers.js';
 import { syncPrices } from './lib/priceSync.js';
 
 migrate();
@@ -53,6 +54,9 @@ app.use('*', async (c, next) => {
   await next();
 });
 
+// Provider default berasal dari env (kompatibilitas mundur) — implisit,
+// tidak di tabel. Provider tambahan dikelola admin lewat /api/admin/providers.
+
 app.route('/api/auth', auth);
 app.route('/api/chats', chats);
 app.route('/api/chat', chatStream);
@@ -62,6 +66,7 @@ app.route('/api/admin/mcp', adminMcp);
 app.route('/api/mcp', userMcp);
 app.route('/api/models', models);
 app.route('/api/usage', usage);
+app.route('/api/admin/providers', providers);
 
 app.get('/api/health', (c) => c.json({ ok: true }));
 

@@ -12,6 +12,7 @@ import { config } from '../lib/config.js';
 import { requireAuth } from './middleware.js';
 import { checkQuota, recordUsage } from '../lib/quota.js';
 import { listUserTools, callUserTool } from '../lib/mcpRunner.js';
+import { resolveModel } from '../lib/providers.js';
 
 const chat = new Hono();
 chat.use('*', requireAuth);
@@ -168,6 +169,9 @@ chat.post('/stream', async (c) => {
   }
 
   const model = body.model || config.defaultModel;
+  // Routing ke provider: id ber-prefix `<name>/` → provider itu, selain itu default (env).
+  const routed = resolveModel(model);
+  const upstreamModel = routed.upstreamModel;
   const userContent = body.content.trim();
 
   // Simpan pesan user + lampiran.
@@ -272,14 +276,16 @@ chat.post('/stream', async (c) => {
     let effortActive = effort;
 
     for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
-      const upstream = await fetch(`${config.routerBaseUrl}/chat/completions`, {
+      const upstream = await fetch(`${routed.provider.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${config.routerApiKey}`,
+          ...(routed.provider.apiKey
+            ? { Authorization: `Bearer ${routed.provider.apiKey}` }
+            : {}),
         },
         body: JSON.stringify({
-          model,
+          model: upstreamModel,
           messages,
           ...(tools.length > 0 ? { tools } : {}),
           ...(effortActive ? { reasoning_effort: effortActive } : {}),

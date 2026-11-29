@@ -246,6 +246,13 @@
   color: var(--text-secondary);
 }
 
+/* Status uji koneksi provider. */
+.usage-test {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
 /* Overlay + kartu dialog set batas (harian/mingguan/bulanan). */
 .usage-overlay {
   position: fixed;
