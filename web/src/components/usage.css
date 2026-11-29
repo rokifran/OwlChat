@@ -168,18 +168,23 @@
   white-space: nowrap;
 }
 
-/* Dialog set batas (harian/mingguan/bulanan) — kartu di atas halaman. */
-.usage-dialog {
+/* Overlay + kartu dialog set batas (harian/mingguan/bulanan). */
+.usage-overlay {
   position: fixed;
   inset: 0;
   z-index: var(--z-dialog);
   display: flex;
-  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  padding: var(--space-4);
+  background: var(--overlay-backdrop);
+}
+
+.usage-dialog {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
-  width: min(420px, calc(100vw - 2 * var(--space-4)));
-  height: fit-content;
-  margin: 0 auto;
+  width: min(500px, 100%);
   padding: var(--space-4);
   background: var(--bg-elevated);
   border: 1px solid var(--border-color);
@@ -187,13 +192,11 @@
   box-shadow: var(--shadow-lg);
 }
 
-/* Latar redup di belakang kartu. */
-.usage-dialog::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background: var(--overlay-backdrop);
+.usage-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .usage-dialog h4 {
@@ -202,10 +205,30 @@
   color: var(--text-primary);
 }
 
+.usage-dialog-close {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-tertiary);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.usage-dialog-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
 .usage-dialog-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .usage-dialog-grid label {
@@ -217,13 +240,20 @@
 }
 
 .usage-dialog-grid input {
-  height: var(--touch-target);
+  height: 38px;
+  width: 100%;
   padding: 0 var(--space-2);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   background: var(--bg-primary);
   color: var(--text-primary);
   font-size: var(--fs-sm);
+}
+
+.usage-dialog-grid input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .usage-dialog-hint {
@@ -249,10 +279,18 @@
   cursor: pointer;
 }
 
+.usage-dialog-actions button:hover {
+  background: var(--bg-hover);
+}
+
 .usage-dialog-actions button[type='submit'] {
   background: var(--btn-primary-bg);
   border-color: var(--btn-primary-bg);
   color: var(--btn-primary-text);
+}
+
+.usage-dialog-actions button[type='submit']:hover {
+  background: var(--btn-primary-bg-hover);
 }
 
 @media (max-width: 600px) {

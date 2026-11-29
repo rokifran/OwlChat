@@ -176,6 +176,16 @@ export function AdminView() {
   const [weeklyV, setWeeklyV] = useState('');
   const [monthlyV, setMonthlyV] = useState('');
 
+  // Escape menutup dialog batas.
+  useEffect(() => {
+    if (!limitUser) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLimitUser(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [limitUser]);
+
   async function load() {
     const r = await fetch('/api/admin/users');
     if (r.ok) {
@@ -305,45 +315,60 @@ export function AdminView() {
       <h3 className="usage-subtitle">Tabel harga model (USD per juta token)</h3>
       <PriceEditor />
       {limitUser && (
-        <form className="usage-dialog" onSubmit={saveLimit}>
-          <h4>Batas biaya — {limitUser.username}</h4>
-          <div className="usage-dialog-grid">
-            <label>
-              Harian (USD)
-              <input
-                inputMode="decimal"
-                value={dailyV}
-                onChange={(e) => setDailyV(e.target.value)}
-                placeholder="tanpa batas"
-              />
-            </label>
-            <label>
-              Mingguan (USD)
-              <input
-                inputMode="decimal"
-                value={weeklyV}
-                onChange={(e) => setWeeklyV(e.target.value)}
-                placeholder="tanpa batas"
-              />
-            </label>
-            <label>
-              Bulanan (USD)
-              <input
-                inputMode="decimal"
-                value={monthlyV}
-                onChange={(e) => setMonthlyV(e.target.value)}
-                placeholder="tanpa batas"
-              />
-            </label>
-          </div>
-          <p className="usage-dialog-hint">Kosongkan untuk menghapus batas periode itu. ≥80% → peringatan, ≥100% → diblokir.</p>
-          <div className="usage-dialog-actions">
-            <button type="button" onClick={() => setLimitUser(null)}>
-              Batal
-            </button>
-            <button type="submit">Simpan</button>
-          </div>
-        </form>
+        <div
+          className="usage-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLimitUser(null);
+          }}
+        >
+          <form className="usage-dialog" onSubmit={saveLimit}>
+            <header className="usage-dialog-head">
+              <h4>Batas biaya — {limitUser.username}</h4>
+              <button type="button" className="usage-dialog-close" aria-label="Tutup" onClick={() => setLimitUser(null)}>
+                ×
+              </button>
+            </header>
+            <div className="usage-dialog-grid">
+              <label>
+                Harian (USD)
+                <input
+                  inputMode="decimal"
+                  autoFocus
+                  value={dailyV}
+                  onChange={(e) => setDailyV(e.target.value)}
+                  placeholder="tanpa batas"
+                />
+              </label>
+              <label>
+                Mingguan (USD)
+                <input
+                  inputMode="decimal"
+                  value={weeklyV}
+                  onChange={(e) => setWeeklyV(e.target.value)}
+                  placeholder="tanpa batas"
+                />
+              </label>
+              <label>
+                Bulanan (USD)
+                <input
+                  inputMode="decimal"
+                  value={monthlyV}
+                  onChange={(e) => setMonthlyV(e.target.value)}
+                  placeholder="tanpa batas"
+                />
+              </label>
+            </div>
+            <p className="usage-dialog-hint">
+              Kosongkan untuk menghapus batas periode itu. ≥80% → peringatan, ≥100% → diblokir.
+            </p>
+            <div className="usage-dialog-actions">
+              <button type="button" onClick={() => setLimitUser(null)}>
+                Batal
+              </button>
+              <button type="submit">Simpan</button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );
