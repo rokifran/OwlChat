@@ -304,6 +304,9 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
               key={m.id}
               className={`chat-cp${m.id === activeCp ? ' active' : ''}`}
               onClick={() => scrollToMsg(m.id)}
+              // Klik mouse tidak mengambil fokus — dock tidak tersangkut
+              // expanded lewat :focus-within setelah kursor keluar.
+              onMouseDown={(e) => e.preventDefault()}
               title={m.content}
             >
               <span className="chat-cp-text">{m.content}</span>
