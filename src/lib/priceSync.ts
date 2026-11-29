@@ -7,6 +7,8 @@ import { defaultProvider, fetchProviderModels, listProviders } from './providers
 export interface SyncResult {
   synced: { model: string; inputPerMillion: number; outputPerMillion: number }[];
   unmatched: string[];
+  // Jumlah harga yatim yang dihapus (hanya sync tombol, semua provider terjangkau).
+  removed?: number;
 }
 
 const OPENROUTER_MODELS = 'https://openrouter.ai/api/v1/models';
@@ -57,6 +59,9 @@ export async function syncPrices(overwrite: boolean): Promise<SyncResult> {
   ];
   const routerIds: string[] = [];
   const seen = new Set<string>();
+  // Cleanup harga yatim hanya boleh jalan kalau SEMUA provider aktif berhasil
+  // dijangkau — kalau ada yang gagal, harga "hilang" bisa jadi masih valid.
+  let allProvidersFetched = providers.length > 0;
   for (const p of providers) {
     try {
       for (const id of await fetchProviderModels(p)) {
@@ -67,7 +72,7 @@ export async function syncPrices(overwrite: boolean): Promise<SyncResult> {
         }
       }
     } catch {
-      // Provider tak terjangkau → lewati.
+      allProvidersFetched = false; // Provider tak terjangkau → lewati.
     }
   }
   if (routerIds.length === 0) throw new Error('Tidak ada model dari provider manapun');
@@ -119,6 +124,20 @@ export async function syncPrices(overwrite: boolean): Promise<SyncResult> {
       insertOnly.run(id, inUsd, outUsd);
     }
     result.synced.push({ model: id, inputPerMillion: inUsd, outputPerMillion: outUsd });
+  }
+
+  // Harga yatim: key yang tidak lagi milik provider manapun. Dibersihkan hanya
+  // lewat tombol (overwrite) DAN saat semua provider tadi terjangkau.
+  if (overwrite && allProvidersFetched) {
+    const all = new Set(routerIds);
+    const stale = db
+      .prepare('SELECT model FROM model_prices')
+      .all()
+      .map((r) => (r as { model: string }).model)
+      .filter((m) => !all.has(m));
+    const del = db.prepare('DELETE FROM model_prices WHERE model = ?');
+    for (const m of stale) del.run(m);
+    result.removed = stale.length;
   }
   return result;
 }

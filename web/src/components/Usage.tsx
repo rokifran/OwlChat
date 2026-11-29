@@ -636,14 +636,15 @@ function PriceEditor() {
       const d = (await r.json()) as {
         synced?: { model: string; inputPerMillion: number; outputPerMillion: number }[];
         unmatched?: string[];
+        removed?: number;
         error?: string;
       };
       if (!r.ok) setSyncMsg(d.error ?? 'Sinkronisasi gagal');
       else
         setSyncMsg(
-          `${d.synced?.length ?? 0} harga diperbarui dari OpenRouter; ${
-            d.unmatched?.length ?? 0
-          } model tidak dikenali (combo/alias router — dihitung $0).`
+          `${d.synced?.length ?? 0} harga diperbarui dari OpenRouter` +
+            (d.removed ? `, ${d.removed} harga yatim dihapus` : '') +
+            `; ${d.unmatched?.length ?? 0} model tidak dikenali (combo/alias router — dihitung $0).`
         );
     } finally {
       setSyncing(false);
