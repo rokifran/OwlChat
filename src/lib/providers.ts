@@ -28,15 +28,17 @@ export interface ResolvedProvider {
   apiKey: string;
 }
 
-// Provider default = env (kompatibilitas mundur dengan deploy lama).
-export function defaultProvider(): ResolvedProvider {
+// Provider default = env (kompatibilitas mundur). Null kalau env tidak diisi —
+// artinya deployment mengandalkan provider yang dikelola lewat dashboard saja.
+export function defaultProvider(): ResolvedProvider | null {
+  if (!config.routerBaseUrl) return null;
   return { name: '', baseUrl: config.routerBaseUrl, apiKey: config.routerApiKey };
 }
 
 export interface ResolvedModel {
   // Model yang dikirim ke provider (prefix namespace dibuang).
   upstreamModel: string;
-  provider: ResolvedProvider;
+  provider: ResolvedProvider | null;
 }
 
 // `<name>/...` → provider bernama itu; selain itu → provider default (env).

@@ -171,6 +171,13 @@ chat.post('/stream', async (c) => {
   const model = body.model || config.defaultModel;
   // Routing ke provider: id ber-prefix `<name>/` → provider itu, selain itu default (env).
   const routed = resolveModel(model);
+  const provider = routed.provider;
+  if (!provider) {
+    return c.json(
+      { error: 'Provider untuk model ini tidak ditemukan — tambahkan di Dashboard Admin → Provider API.' },
+      400
+    );
+  }
   const upstreamModel = routed.upstreamModel;
   const userContent = body.content.trim();
 
@@ -276,12 +283,12 @@ chat.post('/stream', async (c) => {
     let effortActive = effort;
 
     for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
-      const upstream = await fetch(`${routed.provider.baseUrl}/chat/completions`, {
+      const upstream = await fetch(`${provider.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(routed.provider.apiKey
-            ? { Authorization: `Bearer ${routed.provider.apiKey}` }
+          ...(provider.apiKey
+            ? { Authorization: `Bearer ${provider.apiKey}` }
             : {}),
         },
         body: JSON.stringify({

@@ -29,11 +29,18 @@ models.get('/', async (c) => {
     favorites: [],
   };
   // Provider default (env) tanpa prefix; provider lain ber-prefix `<name>/`.
-  const providers = [defaultProvider(), ...listProviders().map((p) => ({
-    name: p.name,
-    baseUrl: p.base_url.replace(/\/+$/, ''),
-    apiKey: p.api_key,
-  }))];
+  const def = defaultProvider();
+  const providers = [
+    ...(def ? [def] : []),
+    ...listProviders().map((p) => ({
+      name: p.name,
+      baseUrl: p.base_url.replace(/\/+$/, ''),
+      apiKey: p.api_key,
+    })),
+  ];
+  // Belum ada provider sama sekali (env kosong + tabel kosong) → kosong;
+  // admin harus menambahkan provider dulu lewat dashboard.
+  if (providers.length === 0) return c.json({ models: [], favorites: [] });
   const list: string[] = [];
   const seen = new Set<string>();
   for (const p of providers) {

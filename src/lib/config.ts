@@ -28,8 +28,9 @@ export const config = {
   get routerBaseUrl(): string {
     return (process.env.ROUTER_BASE_URL ?? '').replace(/\/+$/, '');
   },
+  // Opsional sekarang — provider bisa dikonfigurasi murni lewat dashboard admin.
   get routerApiKey(): string {
-    return required('ROUTER_API_KEY');
+    return process.env.ROUTER_API_KEY ?? '';
   },
   get defaultModel(): string {
     return process.env.DEFAULT_MODEL ?? 'kerja-utama';

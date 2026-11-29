@@ -46,8 +46,9 @@ const WRAPPER_PREFIXES = new Set(['cmc', 'openrouter', 'ocg']);
 
 export async function syncPrices(overwrite: boolean): Promise<SyncResult> {
   // Semua model dari semua provider aktif, dengan namespace yang sama seperti /api/models.
+  const def = defaultProvider();
   const providers = [
-    defaultProvider(),
+    ...(def ? [def] : []),
     ...listProviders().map((p) => ({
       name: p.name,
       baseUrl: p.base_url.replace(/\/+$/, ''),
