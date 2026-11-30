@@ -369,6 +369,7 @@ chat.post('/stream', async (c) => {
     'Hasil file yang kamu buat harus disimpan dengan ekstensi yang sama seperti asalnya, di folder yang sama.',
     'Untuk DIAGRAM/FLOWCHART: gunakan tool buat_diagram (kode mermaid, tanpa fence) untuk menyimpan file .mmd, DAN sertakan kode mermaid dalam code block ```mermaid pada jawabanmu — keduanya otomatis dirender sebagai gambar di aplikasi, jangan hanya menulis ASCII art. ATURAN LABEL MERMAID: jangan pakai karakter [ ] ( ) { } | ; di dalam label node. Bila label mengandung karakter tersebut atau spasi berlebih, bungkus dengan tanda kutip ganda, contoh: A["E[j] > A[j+1]?"] — label tanpa perlindungan membuat diagram gagal dirender.',
     'PENTING untuk MENGUBAH file diagram (.mmd/.md) yang sudah ada: perubahan HANYA tersimpan bila kamu memanggil tool buat_diagram lagi dengan path file tersebut. Mengubah atau menulis code block mermaid di jawaban TIDAK PERNAH mengubah file — jangan pernah mengaku file sudah diubah tanpa memanggil tool-nya.',
+    'Untuk LOGO/IKON/GAMBAR VECTOR: gunakan tool buat_svg — tulis kode SVG utuh satu file (wajib xmlns="http://www.w3.org/2000/svg" dan viewBox), disimpan sebagai file .svg yang langsung tampil sebagai gambar di chat dan panel pratinjau. Font generic (Arial, sans-serif), semua resource inline, tanpa <script> atau <foreignObject>. Untuk mengubah file .svg yang sudah ada: op "baca" dulu lalu "simpan" ulang dengan path yang sama.',
   ];
   if (chatFiles.length > 0) {
     systemParts.push(
