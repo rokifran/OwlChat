@@ -59,7 +59,8 @@ def handle_code_run(args: dict) -> str:
     kode = args.get("kode")
     if not kode or not str(kode).strip():
         raise ValueError("kode wajib diisi")
-    user_dir = os.environ.get("OWLCHAT_USER_DATA_DIR") or os.getcwd()
+    # Folder user dari args "cwd" (disuntik Node) atau env; fallback cwd proses.
+    user_dir = os.environ.get("OWLCHAT_USER_DATA_DIR") or args.get("cwd") or os.getcwd()
     os.makedirs(user_dir, exist_ok=True)
     try:
         proc = subprocess.run(

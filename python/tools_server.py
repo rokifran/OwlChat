@@ -58,7 +58,8 @@ def _normalize_paths(args: dict) -> dict:
     """Path relatif dari LLM dipindahkan ke folder data user (isolasi & konsistensi)."""
     import os
 
-    user_dir = os.environ.get("OWLCHAT_USER_DATA_DIR")
+    # Folder user disuntik Node per tool call (args "cwd") atau lewat env.
+    user_dir = os.environ.get("OWLCHAT_USER_DATA_DIR") or args.get("cwd")
     if not user_dir:
         return args
     for key in ("path", "output_path", "gambar"):

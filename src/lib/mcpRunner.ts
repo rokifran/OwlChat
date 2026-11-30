@@ -136,7 +136,9 @@ export async function callUserTool(
 ): Promise<string> {
   if (source === 'builtin') {
     const { callMcpTool } = await import('./mcp.js');
-    return callMcpTool(name, args);
+    // Suntik folder user per panggilan (server shared, env per-user tak bisa).
+    // Override args model — Node sumber kebenarannya.
+    return callMcpTool(name, { ...args, cwd: userFilesDir(userId) });
   }
   const entry = await getEntry(source, userId);
   if (!entry) throw new Error(`MCP server ${source} tidak tersedia`);
@@ -201,6 +203,14 @@ export function stopAllMcp(): void {
 export function userDataDir(userId: number): string {
   const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
   const dir = path.join(base, 'user-data', String(userId));
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+// Folder file milik user (upload + hasil tool bawaan) — cwd untuk server bawaan.
+export function userFilesDir(userId: number): string {
+  const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
+  const dir = path.join(base, 'files', String(userId));
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
