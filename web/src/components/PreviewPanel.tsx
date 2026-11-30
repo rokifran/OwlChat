@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Image as ImageIcon, PenTool, FileText, FileType, File } from 'lucide-react';
-import { docxToHtml, type DocPageStyle } from './docxRender';
+import { docxToHtml, type DocPageStyle, type DocHf } from './docxRender';
 import PdfCanvas from './PdfCanvas';
 import Markdown from './Markdown';
 import MermaidDiagram, { applyDefaultFlowchartStyle } from './MermaidDiagram';
@@ -81,6 +81,10 @@ export default function PreviewPanel({
   };
   const [mdText, setMdText] = useState<string | null>(null);
   const [svgSrc, setSvgSrc] = useState<string | null>(null);
+  const [imgSrc, setImgSrc] = useState<string | null>(null);
+  // Header/footer docx per varian + hasil pemaginan halaman (html per halaman).
+  const [hf, setHf] = useState<DocHf | null>(null);
+  const [pages, setPages] = useState<string[] | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -92,9 +96,26 @@ export default function PreviewPanel({
     setPdfBuf(null);
     setMdText(null);
     setSvgSrc(null);
+    setImgSrc(null);
+    setHf(null);
+    setPages(null);
     setMenuOpen(false);
     if (!file) return;
     const ext = file.name.toLowerCase().split('.').pop() ?? '';
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext)) {
+      // Gambar raster (mis. hasil ekstrak_gambar dari PDF) → object URL.
+      let url: string | null = null;
+      fetch(`/api/files/${file.id}/content`)
+        .then((r) => r.blob())
+        .then((b) => {
+          url = URL.createObjectURL(b);
+          setImgSrc(url);
+        })
+        .catch((e) => setError(String(e)));
+      return () => {
+        if (url) URL.revokeObjectURL(url);
+      };
+    }
     if (ext === 'pdf') {
       fetch(`/api/files/${file.id}/content`)
         .then((r) => r.arrayBuffer())
@@ -104,9 +125,10 @@ export default function PreviewPanel({
       fetch(`/api/files/${file.id}/content`)
         .then((r) => r.arrayBuffer())
         .then(async (buf) => {
-          const { html: h, style } = await docxToHtml(buf);
+          const { html: h, style, hf: hfData } = await docxToHtml(buf);
           setHtml(h);
           setDocStyle(style);
+          setHf(hfData);
         })
         .catch((e) => setError(String(e)));
     } else if (ext === 'xlsx') {
@@ -152,6 +174,72 @@ export default function PreviewPanel({
     const fit = Math.min(1, Math.max(ZOOM_MIN, (body.clientWidth - 2 * 16) / paperW));
     setZoom(+fit.toFixed(2));
   }, [file, ext, html, docStyle]);
+
+  // ---- Pemaginan docx ----
+  // Ukur tinggi blok isi secara nyata di DOM offscreen, lalu pecah menjadi
+  // halaman-halaman (tinggi area isi = pageH − margin atas − margin bawah).
+  // Diperlukan agar header varian "first" (titlePg) tampil hanya di halaman
+  // pertama dan header default tampil mulai halaman berikutnya — persis
+  // seperti Word/LibreOffice. Page break eksplisit dihormati.
+  useLayoutEffect(() => {
+    if (ext !== 'docx' || !html || !docStyle) return;
+    const contentW = docStyle.pageW - docStyle.marginLeft - docStyle.marginRight;
+    const bodyAreaH = Math.max(
+      100,
+      docStyle.pageH - docStyle.marginTop - docStyle.marginBottom
+    );
+    const holder = document.createElement('div');
+    holder.style.cssText =
+      `position:absolute;left:-99999px;top:0;width:${contentW}px;` +
+      `font-family:${docStyle.fontFamily};font-size:${docStyle.fontSizePt}pt;` +
+      'line-height:normal;';
+    holder.innerHTML = html;
+    document.body.appendChild(holder);
+    try {
+      const blocks = Array.from(holder.children) as HTMLElement[];
+      const result: string[] = [];
+      let cur: string[] = [];
+      let used = 0;
+      const flush = () => {
+        if (cur.length) {
+          result.push(cur.join(''));
+          cur = [];
+          used = 0;
+        }
+      };
+      for (const b of blocks) {
+        const cs = window.getComputedStyle(b);
+        const h =
+          b.offsetHeight + parseFloat(cs.marginTop || '0') + parseFloat(cs.marginBottom || '0');
+        const breakBefore = b.hasAttribute('data-break-before');
+        if (cur.length && (breakBefore || used + h > bodyAreaH)) flush();
+        cur.push(b.outerHTML);
+        used += h;
+        // Page break eksplisit di tengah blok → potong setelah blok ini.
+        if (b.querySelector('.docx-br-page')) flush();
+      }
+      flush();
+      setPages(result.length ? result : [html]);
+    } catch {
+      setPages([html]);
+    } finally {
+      holder.remove();
+    }
+  }, [ext, html, docStyle, file?.id]);
+
+  // ---- Kompensasi tinggi transform scale ----
+  // transform:scale() hanya mengubah visual, BUKAN layout box. Tanpa
+  // kompensasi, saat zoom-out container tetap setinggi aslinya (muncul ruang
+  // kosong antar halaman) dan saat zoom-in halaman berikut menumpuk. Set
+  // tinggi container = tinggi asli × zoom agar jarak antar halaman konstan.
+  useLayoutEffect(() => {
+    if (ext !== 'docx') return;
+    const scalers = bodyRef.current?.querySelectorAll<HTMLElement>('.preview-scaler');
+    scalers?.forEach((sc) => {
+      const page = sc.firstElementChild as HTMLElement | null;
+      if (page) sc.style.height = `${Math.round(page.offsetHeight * zoom)}px`;
+    });
+  }, [ext, zoom, pages, html]);
 
   const isDoc = ext === 'docx' || ext === 'pdf';
   const isDiagram = ext === 'mmd' || ext === 'mermaid';
@@ -507,27 +595,71 @@ export default function PreviewPanel({
           />
         )}
         {!error && html !== null && (
-          <div
-            className="preview-scaler"
-            style={{ transform: `scale(${zoom})`, width: `${100 / zoom}%` }}
-          >
-            <div
-              className="preview-page"
-              style={
-                docStyle
-                  ? {
-                      width: docStyle.pageW,
-                      minHeight: docStyle.pageH,
-                      padding: `${docStyle.marginTop}px ${docStyle.marginRight}px ${docStyle.marginBottom}px ${docStyle.marginLeft}px`,
-                      fontFamily: docStyle.fontFamily,
-                      fontSize: `${docStyle.fontSizePt}pt`,
+          <>
+            {(pages ?? [html]).map((body, i) => {
+              // Header/footer per halaman: titlePg → halaman pertama pakai
+              // varian "first" (bisa kosong = tanpa header), halaman lain
+              // pakai varian default.
+              const pageHeader = hf
+                ? i === 0 && hf.titlePg
+                  ? hf.firstHeader
+                  : hf.header
+                : null;
+              const pageFooter = hf
+                ? i === 0 && hf.titlePg
+                  ? hf.firstFooter
+                  : hf.footer
+                : null;
+              return (
+                <div
+                  key={i}
+                  className="preview-scaler"
+                  style={{ transform: `scale(${zoom})`, width: `${100 / zoom}%` }}
+                >
+                  <div
+                    className={`preview-page${docStyle ? ' preview-page-docx' : ''}`}
+                    style={
+                      docStyle
+                        ? {
+                            width: docStyle.pageW,
+                            minHeight: docStyle.pageH,
+                            // Dengan header: margin atas TIDAK jadi padding
+                            // halaman — header mulai dari jarak w:header
+                            // dari tepi (ala Word), body mulai minimal di
+                            // margin atas lewat min-height kontainer header.
+                            padding: pageHeader
+                              ? `0 ${docStyle.marginRight}px ${docStyle.marginBottom}px ${docStyle.marginLeft}px`
+                              : `${docStyle.marginTop}px ${docStyle.marginRight}px ${docStyle.marginBottom}px ${docStyle.marginLeft}px`,
+                            fontFamily: docStyle.fontFamily,
+                            fontSize: `${docStyle.fontSizePt}pt`,
+                          }
+                        : undefined
                     }
-                  : undefined
-              }
-            >
-              <div className="preview-doc" dangerouslySetInnerHTML={{ __html: html }} />
-            </div>
-          </div>
+                  >
+                    {pageHeader ? (
+                      <div
+                        className="preview-hf preview-hf-top"
+                        style={{ minHeight: `${docStyle?.marginTop ?? 96}px` }}
+                      >
+                        <div
+                          style={{ paddingTop: `${docStyle?.headerDist ?? 48}px` }}
+                          dangerouslySetInnerHTML={{ __html: pageHeader }}
+                        />
+                      </div>
+                    ) : null}
+                    <div className="preview-doc" dangerouslySetInnerHTML={{ __html: body }} />
+                    {pageFooter ? (
+                      <div
+                        className="preview-hf preview-hf-bottom"
+                        style={{ paddingBottom: `${docStyle?.footerDist ?? 48}px` }}
+                        dangerouslySetInnerHTML={{ __html: pageFooter }}
+                      />
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </>
         )}
         {!error && rows !== null && (
           <div className="preview-scaler" style={{ transform: `scale(${zoom})` }}>
@@ -562,7 +694,12 @@ export default function PreviewPanel({
             <img className="preview-svg" src={svgSrc} alt={file.name} />
           </div>
         )}
-        {!error && html === null && rows === null && mdText === null && svgSrc === null && ext !== 'pdf' && (
+        {!error && imgSrc !== null && ext !== 'svg' && (
+          <div className="preview-scaler" style={{ transform: `scale(${zoom})`, width: `${100 / zoom}%` }}>
+            <img className="preview-svg" src={imgSrc} alt={file.name} />
+          </div>
+        )}
+        {!error && html === null && rows === null && mdText === null && svgSrc === null && imgSrc === null && ext !== 'pdf' && (
           <p className="preview-loading">Memuat…</p>
         )}
       </div>

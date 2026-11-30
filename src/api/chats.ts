@@ -23,6 +23,7 @@ interface MessageRow {
   tool_calls_json: string | null;
   thinking: string | null;
   file_ids: string | null;
+  link: string | null;
   created_at: string;
 }
 
@@ -92,8 +93,44 @@ chats.get('/:id', (c) => {
             )
         : [],
       createdAt: m.created_at,
+      link: m.link ?? null,
     })),
+    // Skill yang dipin ke percakapan ini (dipilih lewat menu + di chat).
+    skills: db
+      .prepare(
+        `SELECT s.id, s.name FROM chat_skills cs JOIN skills s ON s.id = cs.skill_id
+         WHERE cs.chat_id = ? ORDER BY s.id`
+      )
+      .all(chat.id),
   });
+});
+
+// Pin/unpin skill untuk percakapan ini — menimpa default (semua skill aktif)
+// selama chat punya pin.
+chats.post('/:id/skills', async (c) => {
+  const chat = ownChat(Number(c.req.param('id')), c.get('user').id);
+  if (!chat) return c.json({ error: 'Tidak ditemukan' }, 404);
+  const body = await c.req.json<{ skillId?: number }>().catch(() => null);
+  const skillId = Number(body?.skillId);
+  if (!skillId) return c.json({ error: 'skillId wajib' }, 400);
+  if (!db.prepare('SELECT id FROM skills WHERE id = ?').get(skillId)) {
+    return c.json({ error: 'Skill tidak ditemukan' }, 404);
+  }
+  db.prepare('INSERT OR IGNORE INTO chat_skills (chat_id, skill_id) VALUES (?, ?)').run(
+    chat.id,
+    skillId
+  );
+  return c.json({ ok: true }, 201);
+});
+
+chats.delete('/:id/skills/:skillId', (c) => {
+  const chat = ownChat(Number(c.req.param('id')), c.get('user').id);
+  if (!chat) return c.json({ error: 'Tidak ditemukan' }, 404);
+  db.prepare('DELETE FROM chat_skills WHERE chat_id = ? AND skill_id = ?').run(
+    chat.id,
+    Number(c.req.param('skillId'))
+  );
+  return c.json({ ok: true });
 });
 
 chats.patch('/:id', async (c) => {

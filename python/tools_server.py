@@ -16,10 +16,12 @@ from mcp.server import Server
 from mcp.server.stdio import stdio_server
 from mcp.types import TextContent, Tool
 
+from tools.code_run import CODE_TOOL, handle_code_run
 from tools.documents import DOCS_TOOL, handle_documents
 from tools.diagrams import DIAGRAM_TOOL, handle_diagrams
 from tools.markdown import MD_TOOL, handle_markdown
 from tools.search import SEARCH_TOOL, handle_search
+from tools.skills import SKILL_READ_TOOL, handle_skills
 from tools.spreadsheet import XLSX_TOOL, handle_spreadsheet
 from tools.web_read import READ_TOOL, handle_read
 
@@ -27,7 +29,7 @@ MAX_OUTPUT = 60_000  # karakter yang dikembalikan ke LLM
 
 app = Server("owlchat-tools")
 
-TOOLS: list[Tool] = [DOCS_TOOL, MD_TOOL, XLSX_TOOL, SEARCH_TOOL, DIAGRAM_TOOL, READ_TOOL]
+TOOLS: list[Tool] = [DOCS_TOOL, MD_TOOL, XLSX_TOOL, SEARCH_TOOL, DIAGRAM_TOOL, READ_TOOL, SKILL_READ_TOOL, CODE_TOOL]
 
 HANDLERS = {
     "modifikasi_dokumen": handle_documents,
@@ -36,6 +38,8 @@ HANDLERS = {
     "pencarian_web": handle_search,
     "buat_diagram": handle_diagrams,
     "baca_url": handle_read,
+    "baca_skill": handle_skills,
+    "jalankan_kode": handle_code_run,
 }
 
 
@@ -57,7 +61,7 @@ def _normalize_paths(args: dict) -> dict:
     user_dir = os.environ.get("OWLCHAT_USER_DATA_DIR")
     if not user_dir:
         return args
-    for key in ("path", "output_path"):
+    for key in ("path", "output_path", "gambar"):
         v = args.get(key)
         if isinstance(v, str) and v and not os.path.isabs(v):
             args[key] = os.path.join(user_dir, v)

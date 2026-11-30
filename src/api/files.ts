@@ -11,7 +11,11 @@ const files = new Hono();
 files.use('*', requireAuth);
 
 const MAX_SIZE = 25 * 1024 * 1024; // 25 MB
-const ALLOWED_EXT = new Set(['.pdf', '.docx', '.xlsx', '.md', '.txt', '.mmd', '.svg']);
+// Terima semua format file; blokir hanya eksekutabel/script yang berbahaya.
+const BLOCKED_EXT = new Set([
+  '.exe', '.msi', '.bat', '.cmd', '.com', '.scr', '.ps1', '.vbs', '.vbe',
+  '.jse', '.wsf', '.wsh', '.hta', '.cpl', '.dll', '.apk',
+]);
 
 function fileDir(userId: number): string {
   const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
@@ -34,8 +38,8 @@ files.post('/upload', async (c) => {
   if (!(file instanceof File)) return c.json({ error: 'Field "file" wajib' }, 400);
   if (file.size > MAX_SIZE) return c.json({ error: 'File lebih dari 25 MB' }, 413);
   const ext = path.extname(file.name).toLowerCase();
-  if (!ALLOWED_EXT.has(ext)) {
-    return c.json({ error: `Format tidak didukung (${ext}). PDF/DOCX/XLSX/MD/TXT saja.` }, 415);
+  if (BLOCKED_EXT.has(ext)) {
+    return c.json({ error: `Format berbahaya tidak diizinkan (${ext}).` }, 415);
   }
   const dir = fileDir(user.id);
   void dir;
@@ -142,8 +146,8 @@ files.post('/:id/convert', async (c) => {
     let stdout = '';
     const timer = setTimeout(() => {
       child.kill();
-      resolve({ code: 124, stdout: '{"error":"konversi timeout (60s)"}' });
-    }, 60_000);
+      resolve({ code: 124, stdout: '{"error":"konversi timeout (180s)"}' });
+    }, 180_000);
     child.stdout.on('data', (d) => (stdout += d));
     child.stderr.on('data', (d) => (stdout += d));
     child.on('close', (code) => {

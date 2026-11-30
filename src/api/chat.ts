@@ -7,6 +7,8 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import path from 'node:path';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import JSZip from 'jszip';
 import db from '../lib/db.js';
 import { config } from '../lib/config.js';
 import { requireAuth } from './middleware.js';
@@ -54,7 +56,12 @@ interface UpstreamChunk {
   usage?: Usage | null;
 }
 
-const MAX_ITERATIONS = 6;
+// Cukup untuk pekerjaan besar (menyusun puluhan soal + gambar) — model agentic
+// bisa butuh belasan ronde tool. Setiap ronde bisa berisi beberapa panggilan.
+const MAX_ITERATIONS = 24;
+// Saat output model terpotong (finish_reason=length, mis. thinking makan
+// budget), lanjutkan otomatis — maksimal segini biar tidak loop tak henti.
+const MAX_CONTINUATIONS = 3;
 
 // Ringkas argumen tool untuk ditampilkan di UI (batasi panjangnya).
 function truncateArgs(raw: string, max = 240): string {
@@ -66,10 +73,19 @@ function truncateArgs(raw: string, max = 240): string {
 // Daftarkan file hasil tool agar bisa dipratinjau/diunduh. Idempoten — aman
 // dipanggil per-panggilan tool. Path relatif (cwd server) diadopsi: dipindah
 // ke folder user agar isolasi & akses tetap benar.
+interface ToolFile {
+  id: number;
+  name: string;
+  abs: string;
+  // true = perantara (dipakai panggilan tool berikutnya) → tidak dilampirkan
+  // ke pesan, mis. gambar hasil ekstraksi yang langsung masuk ke DOCX.
+  consumed?: boolean;
+}
+
 function registerToolFiles(
   userId: number,
   paths: string[]
-): { id: number; name: string }[] {
+): ToolFile[] {
   const base = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
   const userDir = path.join(base, 'files', String(userId));
   const MIME: Record<string, string> = {
@@ -81,13 +97,19 @@ function registerToolFiles(
     '.svg': 'image/svg+xml',
     '.mmd': 'text/x-mermaid',
     '.mermaid': 'text/x-mermaid',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.bmp': 'image/bmp',
   };
   const known = new Set(
     (
       db.prepare('SELECT path FROM files WHERE user_id = ?').all(userId) as { path: string }[]
     ).map((r) => path.resolve(userDir, r.path))
   );
-  const out: { id: number; name: string }[] = [];
+  const out: ToolFile[] = [];
   for (const p of paths) {
     let abs = path.resolve(p);
     if (!abs.startsWith(userDir)) {
@@ -120,7 +142,7 @@ function registerToolFiles(
       const row = db
         .prepare('SELECT id, name FROM files WHERE user_id = ? AND path = ?')
         .get(userId, relPath) as { id: number; name: string } | undefined;
-      if (row) out.push({ id: row.id, name: row.name });
+      if (row) out.push({ id: row.id, name: row.name, abs: path.resolve(abs) });
       continue;
     }
     const rel = path.relative(path.join(base, 'files'), abs);
@@ -131,15 +153,61 @@ function registerToolFiles(
       .prepare('INSERT INTO files (user_id, name, mime, size, path) VALUES (?, ?, ?, ?, ?)')
       .run(userId, name, mime, size, rel);
     known.add(path.resolve(abs));
-    out.push({ id: Number(r.lastInsertRowid), name });
+    out.push({ id: Number(r.lastInsertRowid), name, abs: path.resolve(abs) });
   }
   return out;
+}
+
+// Gambar yang byte-identik dengan media di dalam docx yang dilampirkan pada
+// giliran yang sama = perantara — disisipkan ke dokumen (mis. skrip
+// jalankan_kode menyisipkan lewat glob, sehingga filter berbasis nama di
+// argumen tidak menangkapnya). Tandai consumed agar tidak jadi chip.
+async function markEmbeddedImages(files: ToolFile[]): Promise<void> {
+  const imgs = files.filter(
+    (f) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(f.name) && !f.consumed
+  );
+  const docxFiles = files.filter((f) => /\.docx$/i.test(f.name));
+  if (!imgs.length || !docxFiles.length) return;
+  const imgHash = new Map<string, ToolFile[]>();
+  for (const f of imgs) {
+    try {
+      const h = createHash('sha1').update(fs.readFileSync(f.abs)).digest('hex');
+      const list = imgHash.get(h) ?? [];
+      list.push(f);
+      imgHash.set(h, list);
+    } catch {
+      // file tak terbaca — biarkan
+    }
+  }
+  if (!imgHash.size) return;
+  for (const d of docxFiles) {
+    try {
+      const zip = await JSZip.loadAsync(fs.readFileSync(d.abs));
+      for (const name of Object.keys(zip.files)) {
+        if (!name.startsWith('word/media/')) continue;
+        const entry = zip.files[name];
+        if (!entry) continue;
+        const buf = await entry.async('nodebuffer');
+        const h = createHash('sha1').update(buf).digest('hex');
+        for (const f of imgHash.get(h) ?? []) f.consumed = true;
+      }
+    } catch {
+      // docx tidak terbaca sebagai zip — biarkan
+    }
+  }
 }
 
 chat.post('/stream', async (c) => {
   const user = c.get('user');
   const body = await c.req
-    .json<{ chatId?: number; model?: string; content?: string; fileIds?: number[]; effort?: string }>()
+    .json<{
+      chatId?: number;
+      model?: string;
+      content?: string;
+      fileIds?: number[];
+      effort?: string;
+      link?: string;
+    }>()
     .catch(() => null);
   if (!body?.chatId || !body?.content?.trim()) {
     return c.json({ error: 'chatId dan content wajib' }, 400);
@@ -181,10 +249,17 @@ chat.post('/stream', async (c) => {
   const upstreamModel = routed.upstreamModel;
   const userContent = body.content.trim();
 
-  // Simpan pesan user + lampiran.
+  // Simpan pesan user + lampiran (file & tautan).
+  const link = body.link?.trim() || null;
   db.prepare(
-    'INSERT INTO messages (chat_id, role, content, file_ids) VALUES (?, ?, ?, ?)'
-  ).run(row.id, 'user', userContent, body.fileIds?.length ? JSON.stringify(body.fileIds) : null);
+    'INSERT INTO messages (chat_id, role, content, file_ids, link) VALUES (?, ?, ?, ?, ?)'
+  ).run(
+    row.id,
+    'user',
+    userContent,
+    body.fileIds?.length ? JSON.stringify(body.fileIds) : null,
+    link
+  );
 
   // Judul otomatis dari pesan pertama.
   if (row.title === 'Chat baru') {
@@ -240,9 +315,46 @@ chat.post('/stream', async (c) => {
     console.error('MCP list tools gagal:', err);
   }
 
+  // Skill percakapan: kalau ada pin (dipilih lewat menu +), hanya pin itu;
+  // kalau tidak, pakai default semua skill aktif milik user.
+  const activeSkills = ((): { name: string; description: string }[] => {
+    const pinned = db
+      .prepare(
+        `SELECT s.name, s.description FROM chat_skills cs
+         JOIN skills s ON s.id = cs.skill_id
+         WHERE cs.chat_id = ? AND s.enabled = 1
+         ORDER BY s.id`
+      )
+      .all(row.id) as { name: string; description: string }[];
+    if (pinned.length > 0) return pinned;
+    return db
+      .prepare(
+        `SELECT s.name, s.description
+         FROM skills s
+         LEFT JOIN user_skills u ON u.skill_id = s.id AND u.user_id = ?
+         WHERE s.enabled = 1 AND COALESCE(u.enabled, 1) = 1
+         ORDER BY s.id`
+      )
+      .all(user.id) as { name: string; description: string }[];
+  })();
+
+  // Lampiran tautan: konten halaman diambil via tool baca_url (builtin).
+  let linkContext: string | null = null;
+  if (link && /^https?:\/\//i.test(link)) {
+    try {
+      const text = await callUserTool(user.id, 'builtin', 'baca_url', { url: link });
+      linkContext = text.startsWith('ERROR:') ? null : text;
+    } catch (err) {
+      console.error('baca_url lampiran gagal:', err);
+    }
+  }
+
   const systemParts = [
     'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user.',
     'Untuk file (PDF/DOCX/XLSX), gunakan tool modifikasi_dokumen/spreadsheet — path sudah tersedia di bawah, jangan mengarang path lain.',
+    'Untuk GAMBAR: modifikasi_dokumen op "ekstrak_gambar" mengekstrak semua gambar dari PDF menjadi file PNG (path-nya dikembalikan dan otomatis jadi file milik user); op "sisip_gambar" menyisipkan file gambar (png/jpg/webp) ke dokumen Word. Untuk memindahkan gambar PDF → Word, panggil ekstrak_gambar dulu lalu sisip_gambar dengan path hasilnya.',
+    'PENTING untuk GAMBAR ke dokumen: teks placeholder seperti "[Gambar 1]" TIDAK menyisipkan gambar apa pun — setiap gambar HARUS dimasukkan lewat op "sisip_gambar" (panggil sekali per gambar, boleh langsung beruntun tanpa menunggu analisis panjang). Jangan berhenti sebelum semua gambar yang diminta user benar-benar tersisip; sisanya cukup dijelaskan singkat di akhir.',
+    'Untuk pekerjaan BERSKALA BESAR (menyusun puluhan soal/paragraf/gambar sekaligus, memproses banyak file): jangan lakukan satu-per-satu lewat operasi tool — tulis SATU skrip Python dan panggil tool "jalankan_kode" (library python-docx, pymupdf, PIL, openpyxl, reportlab tersedia; working directory = folder file user, path relatif langsung valid). Cetak "HASIL_FILE: <nama>" untuk tiap file yang dibuat, verifikasi hasilnya dengan print() sebelum menjawab, dan perbaiki lalu jalankan ulang skripnya bila ada yang salah.',
     'Hasil file yang kamu buat harus disimpan dengan ekstensi yang sama seperti asalnya, di folder yang sama.',
     'Untuk DIAGRAM/FLOWCHART: gunakan tool buat_diagram (kode mermaid, tanpa fence) untuk menyimpan file .mmd, DAN sertakan kode mermaid dalam code block ```mermaid pada jawabanmu — keduanya otomatis dirender sebagai gambar di aplikasi, jangan hanya menulis ASCII art. ATURAN LABEL MERMAID: jangan pakai karakter [ ] ( ) { } | ; di dalam label node. Bila label mengandung karakter tersebut atau spasi berlebih, bungkus dengan tanda kutip ganda, contoh: A["E[j] > A[j+1]?"] — label tanpa perlindungan membuat diagram gagal dirender.',
     'PENTING untuk MENGUBAH file diagram (.mmd/.md) yang sudah ada: perubahan HANYA tersimpan bila kamu memanggil tool buat_diagram lagi dengan path file tersebut. Mengubah atau menulis code block mermaid di jawaban TIDAK PERNAH mengubah file — jangan pernah mengaku file sudah diubah tanpa memanggil tool-nya.',
@@ -257,6 +369,20 @@ chat.post('/stream', async (c) => {
   if (tools.length > 0) {
     systemParts.push('Tool tersedia: ' + tools.map((t) => t.function.name).join(', ') + '.');
   }
+  if (linkContext && link) {
+    systemParts.push(
+      `User melampirkan tautan ${link} — konten halamannya di bawah ini, gunakan sebagai konteks jawaban:`,
+      linkContext
+    );
+  } else if (link) {
+    systemParts.push(`User melampirkan tautan ${link} — kontennya gagal diambil; boleh coba tool baca_url sendiri.`);
+  }
+  if (activeSkills.length > 0) {
+    systemParts.push(
+      'Skill berikut aktif untuk user ini. SEBELUM memakai sebuah skill, panggil tool baca_skill(skill="<nama>") untuk memuat instruksi lengkapnya, lalu ikuti instruksinya bila relevan dengan permintaan user:',
+      ...activeSkills.map((s) => `- ${s.name}${s.description ? ': ' + s.description : ''}`)
+    );
+  }
 
   const messages: Record<string, unknown>[] = [
     { role: 'system', content: systemParts.join('\n') },
@@ -269,21 +395,24 @@ chat.post('/stream', async (c) => {
   }
 
   return streamSSE(c, async (s) => {
+    // State di luar try — catch harus bisa membacanya untuk simpan parsial.
     const allUsage: Required<Pick<Usage, 'prompt_tokens' | 'completion_tokens'>> = {
       prompt_tokens: 0,
       completion_tokens: 0,
     };
     let actualModel = model;
     const toolTrace: { tool: string; summary: string; args?: string; sources?: { no: number; url: string; judul: string }[] }[] = [];
-    const createdFiles: { id: number; name: string }[] = [];
+    const createdFiles: ToolFile[] = [];
     const createdPaths: string[] = [];
     let full = '';
     let thinkingText = '';
+    try {
     // Provider tanpa dukungan reasoning_effort menolak body → coba ulang tanpa.
     let effortActive = effort;
+    let continuations = 0;
+    let summarizeAsked = false;
 
-    for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
-      const upstream = await fetch(`${provider.baseUrl}/chat/completions`, {
+    for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {      const upstream = await fetch(`${provider.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -324,6 +453,7 @@ chat.post('/stream', async (c) => {
       let buffer = '';
       let iterContent = '';
       let usage: Usage | null = null;
+      let finishReason: string | null = null;
       const toolCalls = new Map<number, ToolCall>();
 
       for (;;) {
@@ -344,6 +474,8 @@ chat.post('/stream', async (c) => {
             continue;
           }
           if (chunk.usage) usage = chunk.usage;
+          const fr = chunk.choices?.[0]?.finish_reason;
+          if (fr) finishReason = fr;
           // Nama dari respons dipakai hanya untuk tampilan (provider bisa
           // melaporkan nama berbeda dari yang diminta, mis. tanpa prefix).
           // Pemakaian dicatat pakai nama yang diminta agar cocok tabel harga.
@@ -391,6 +523,31 @@ chat.post('/stream', async (c) => {
       }
 
       if (toolCalls.size === 0) {
+        // Terpotong (finish_reason=length — mis. thinking memakan budget)
+        // tapi masih ada yang mau dilanjutkan → auto-continue terbatas.
+        const bisaLanjut = continuations < MAX_CONTINUATIONS;
+        if (finishReason === 'length' && bisaLanjut) {
+          continuations++;
+          messages.push({ role: 'assistant', content: iterContent || null });
+          messages.push({
+            role: 'user',
+            content:
+              'Jawabanmu terpotong batas panjang. Lanjutkan TEPAT dari titik terakhir — jangan mengulang, jangan mengulang penjelasan, langsung sambung pekerjaannya.',
+          });
+          continue;
+        }
+        // Model selesai bekerja (tool sudah jalan) tapi menutup tanpa teks
+        // (terjadi pada model combo habis berpikir panjang) → minta ringkasan.
+        if (!iterContent.trim() && toolTrace.length > 0 && !summarizeAsked && bisaLanjut) {
+          continuations++;
+          summarizeAsked = true;
+          messages.push({
+            role: 'user',
+            content:
+              'Pekerjaanmu sudah selesai. Sekarang tulis jawaban singkat untuk user: apa yang sudah dibuat, file apa saja hasilnya (sebut [[file:nama.ext]] untuk file utama), dan hasil verifikasimu.',
+          });
+          continue;
+        }
         // Jawaban final.
         full = iterContent;
         break;
@@ -413,6 +570,19 @@ chat.post('/stream', async (c) => {
         let result: string;
         try {
           const args = JSON.parse(call.function.arguments || '{}') as Record<string, unknown>;
+          // Gambar yang dirujuk panggilan BERIKUTNYA = bahan perantara (mis.
+          // hasil ekstraksi yang langsung disisipkan ke DOCX oleh skrip) —
+          // jangan tampilkan sebagai lampiran hasil pesan.
+          const argsRaw = call.function.arguments || '';
+          for (const f of createdFiles) {
+            if (
+              !f.consumed &&
+              /\.(png|jpe?g|gif|webp|bmp)$/i.test(f.name) &&
+              (argsRaw.includes(f.name) || argsRaw.includes(f.abs))
+            ) {
+              f.consumed = true;
+            }
+          }
           const routing = toolRouting.get(call.function.name);
           if (!routing) {
             result = `ERROR: tool ${call.function.name} tidak dikenal`;
@@ -420,10 +590,32 @@ chat.post('/stream', async (c) => {
             result = await callUserTool(user.id, routing.source, routing.name, args);
           }
           const absMatch = result.match(/"hasil[^"]*":\s*"([^"]+)"/);
-          if (absMatch?.[1]) {
-            toolTrace.push({ tool: call.function.name, summary: `→ ${absMatch[1]}`, args: argsSummary });
-            for (const m2 of result.matchAll(/"hasil[^"]*":\s*"([^"]+)"/g)) {
-              if (m2[1]) createdPaths.push(m2[1]);
+          // jalankan_kode melaporkan file lewat baris "HASIL_FILE: <path>".
+          // Path relatif dijamin menunjuk folder data user (working directory
+          // skrip) — resolve eksplisit, jangan pakai cwd proses Node.
+          const baseDir = path.join(
+            process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data'),
+            'files',
+            String(user.id)
+          );
+          const hasilFile = [...result.matchAll(/^HASIL_FILE:\s*(.+)$/gm)]
+            .map((m) => (m[1] ?? '').trim())
+            .filter(Boolean)
+            .map((p) => (path.isAbsolute(p) ? p : path.join(baseDir, p)));
+          if (absMatch?.[1] || hasilFile.length > 0) {
+            if (absMatch?.[1]) {
+              toolTrace.push({ tool: call.function.name, summary: `→ ${absMatch[1]}`, args: argsSummary });
+              for (const m2 of result.matchAll(/"hasil[^"]*":\s*"([^"]+)"/g)) {
+                if (m2[1]) createdPaths.push(m2[1]);
+              }
+            }
+            createdPaths.push(...hasilFile);
+            if (hasilFile.length > 0) {
+              toolTrace.push({
+                tool: call.function.name,
+                summary: `→ ${hasilFile.length} file`,
+                args: argsSummary,
+              });
             }
             // Registrasi per-panggilan: file tidak hilang walau stream terputus.
             createdFiles.push(...registerToolFiles(user.id, createdPaths));
@@ -478,10 +670,26 @@ chat.post('/stream', async (c) => {
       );
 
     // Tautkan file hasil tool ke pesan assistant (registrasi per-panggilan
-    // sudah dilakukan di registerToolFiles).
-    if (createdFiles.length > 0) {
+    // sudah dilakukan di registerToolFiles). Gambar perantara yang dikonsumsi
+    // panggilan berikutnya ATAU yang tertanam di docx hasil giliran ini
+    // tidak ikut; duplikat (file dimodifikasi berulang) cukup sekali.
+    await markEmbeddedImages(createdFiles);
+    const attached: ToolFile[] = [];
+    for (const f of createdFiles) {
+      // Dedupe by id ATAU path fisik yang sama (registrasi ganda atas file
+      // yang sama bisa membuat dua baris DB berbeda).
+      if (
+        f.consumed ||
+        attached.some(
+          (a) => a.id === f.id || path.resolve(a.abs) === path.resolve(f.abs)
+        )
+      )
+        continue;
+      attached.push(f);
+    }
+    if (attached.length > 0) {
       db.prepare('UPDATE messages SET file_ids = ? WHERE id = ?').run(
-        JSON.stringify(createdFiles.map((f) => f.id)),
+        JSON.stringify(attached.map((f) => f.id)),
         Number(lastId.lastInsertRowid)
       );
     } else if (full.includes('```mermaid')) {
@@ -502,9 +710,9 @@ chat.post('/stream', async (c) => {
           tool: 'buat_diagram',
           summary: `→ ${abs} (disimpan otomatis dari jawaban)`,
         });
-        if (createdFiles.length > 0) {
+        if (attached.length > 0) {
           db.prepare('UPDATE messages SET file_ids = ? WHERE id = ?').run(
-            JSON.stringify(createdFiles.map((f) => f.id)),
+            JSON.stringify(attached.map((f) => f.id)),
             Number(lastId.lastInsertRowid)
           );
         }
@@ -518,9 +726,48 @@ chat.post('/stream', async (c) => {
         usage: allUsage,
         toolTrace,
         thinking: thinkingText || null,
-        files: createdFiles,
+        files: attached,
       }),
     });
+   } catch (err) {
+     // Jaring pengaman: error di tengah stream (upstream putus, dsb.) tidak
+     // boleh membuang kerja parsial — simpan pesan + jejak tool + file, lalu
+     // beri tahu user apa yang terjadi dan bahwa pekerjaan sebagian tersimpan.
+     console.error('chat stream error:', err);
+     try {
+       const lastId = db
+         .prepare(
+           "INSERT INTO messages (chat_id, role, content, model, usage_json, tool_calls_json, thinking) VALUES (?, 'assistant', ?, ?, ?, ?, ?)"
+         )
+         .run(
+           row.id,
+           full,
+           actualModel,
+           JSON.stringify(allUsage),
+           toolTrace.length ? JSON.stringify(toolTrace) : null,
+           thinkingText || null
+         );
+       const partialAttached = createdFiles.filter(
+         (f, i, arr) =>
+           !f.consumed &&
+           !arr.some((x, j) => j < i && (x.id === f.id || path.resolve(x.abs) === path.resolve(f.abs)))
+       );
+       if (partialAttached.length > 0) {
+         db.prepare('UPDATE messages SET file_ids = ? WHERE id = ?').run(
+           JSON.stringify(partialAttached.map((f) => f.id)),
+           Number(lastId.lastInsertRowid)
+         );
+       }
+     } catch (dbErr) {
+       console.error('gagal menyimpan hasil parsial:', dbErr);
+     }
+     await s.writeSSE({
+       event: 'error',
+       data: JSON.stringify({
+         error: `Sambungan terputus di tengah pekerjaan (${err instanceof Error ? err.message : String(err)}). Hasil sebagian tersimpan — kirim "lanjutkan" untuk menyambung.`,
+       }),
+     });
+   }
   });
 });
 

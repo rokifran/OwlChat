@@ -8,7 +8,10 @@ sebelum sampai sini.
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import shutil
 from pathlib import Path
 
 from mcp.types import Tool
@@ -284,6 +287,53 @@ def _docx_op(path: Path, op: str, args: dict, out: Path) -> str:
         doc.save(str(out))
         return json.dumps({"hasil": str(out), "lokasi": lokasi, "teks": teks[:80]})
 
+    if op == "sisip_gambar":
+        from docx.shared import Cm
+
+        gambar = Path(args["gambar"])
+        if not gambar.exists():
+            raise FileNotFoundError(f"File gambar tidak ada: {gambar}")
+        lebar = args.get("lebar_cm")
+        posisi = args.get("posisi", "akhir")
+        cari = args.get("cari")
+        align = args.get("align")
+
+        def _place(p) -> None:
+            run = p.add_run()
+            run.add_picture(str(gambar), width=Cm(float(lebar)) if lebar else None)
+            if align:
+                _set_para_format(p, {"align": align}, doc)
+
+        if posisi == "akhir":
+            p = doc.add_paragraph()
+            _place(p)
+            lokasi = "akhir dokumen"
+        elif posisi == "setelah_cari":
+            paras = list(_all_paragraphs(doc))
+            idx = next((i for i, p in enumerate(paras) if cari and cari in (p.text or "")), None)
+            if idx is None:
+                raise ValueError(f"paragraf '{cari}' tidak ditemukan")
+            following = paras[idx + 1] if idx + 1 < len(paras) else None
+            p = following.insert_paragraph_before() if following is not None else doc.add_paragraph()
+            _place(p)
+            lokasi = f"setelah '{(cari or '')[:40]}'"
+        elif posisi == "sebelum_cari":
+            target = next((p for p in _all_paragraphs(doc) if cari and cari in (p.text or "")), None)
+            if target is None:
+                raise ValueError(f"paragraf '{cari}' tidak ditemukan")
+            p = target.insert_paragraph_before()
+            _place(p)
+            lokasi = f"sebelum '{(cari or '')[:40]}'"
+        else:
+            raise ValueError(f"posisi tidak dikenal: {posisi}")
+        doc.save(str(out))
+        return json.dumps({
+            "hasil": str(out),
+            "lokasi": lokasi,
+            "gambar": gambar.name,
+            "lebar_cm": lebar,
+        })
+
     if op == "ubah_nomor_halaman":
         from docx.oxml.ns import qn
         from docx.oxml import OxmlElement
@@ -331,6 +381,100 @@ def _docx_op(path: Path, op: str, args: dict, out: Path) -> str:
 
 # ============ operasi PDF ============
 
+def _pdf_ekstrak_gambar(path: Path, args: dict) -> str:
+    """Ekstrak semua gambar ter-embed dari PDF menjadi file PNG di folder
+    yang sama (menggunakan PyMuPDF, dependensi pdf2docx yang sudah ada).
+    Kunci hasil `hasil_N` sengaja dipakai agar Node mendaftarkan tiap
+    gambar sebagai file milik user (chip + pratinjau).
+
+    Gambar bertopeng (SMask) dan hasil yang kosong/hitam dirender ulang dari
+    area penempatannya di halaman — komposit mask + warna persis seperti
+    viewer PDF. Ekstraksi pixmap langsung pada pasangan base+smask tertentu
+    menghasilkan gambar hitam total (kasus nyata: PDF soal Bahasa Prancis,
+    halaman 6 & 8), jadi pemeriksaan "hampir kosong" wajib.
+    """
+    import pymupdf
+    from PIL import Image, ImageStat
+
+    def _hampir_kosong(png_bytes: bytes) -> bool:
+        """True bila gambar nyaris seragam atau sangat gelap — ciri hasil
+        ekstraksi mask yang gagal (gambar sah berlatar putih tidak akan
+        sedekat itu dengan hitam)."""
+        try:
+            im = Image.open(io.BytesIO(png_bytes)).convert("L")
+            st = ImageStat.Stat(im)
+            return (
+                st.stddev[0] < 4
+                or st.mean[0] < 2
+                or st.mean[0] > 253
+                or (st.mean[0] < 20 and st.stddev[0] < 45)
+            )
+        except Exception:
+            return True
+
+    min_px = int(args.get("min_px", 32))
+    out_dir = path.parent
+    doc = pymupdf.open(str(path))
+    seen: set[int] = set()
+    hasil: list[dict] = []
+    try:
+        for pno in range(len(doc)):
+            page = doc[pno]
+            for img in page.get_images(full=True):
+                xref, smask = int(img[0]), int(img[1])
+                if xref in seen:
+                    continue
+                seen.add(xref)
+                try:
+                    pix = pymupdf.Pixmap(doc, xref)
+                    if pix.colorspace is None:
+                        continue  # mask polos tanpa data warna
+                    if pix.colorspace.n > 3:
+                        pix = pymupdf.Pixmap(pymupdf.csRGB, pix)  # CMYK dll → RGB
+                    data = pix.tobytes("png")
+                    # SMask → render ulang (kombinasi langsung bisa hitam);
+                    # hasil kosong/hitam juga → render ulang sebagai fallback.
+                    if smask > 0 or _hampir_kosong(data):
+                        rects = page.get_image_rects(xref)
+                        if rects:
+                            rect = max(rects, key=lambda r: r.width * r.height)
+                            native_w = pix.width
+                            zoom = min(3.0, max(1.0, native_w / max(1, rect.width)))
+                            rpix = page.get_pixmap(
+                                clip=rect, matrix=pymupdf.Matrix(zoom, zoom)
+                            )
+                            rdata = rpix.tobytes("png")
+                            # pakai hasil render hanya bila lebih berisi
+                            if not _hampir_kosong(rdata) or _hampir_kosong(data):
+                                data = rdata
+                    im = Image.open(io.BytesIO(data))
+                    if im.width < min_px or im.height < min_px:
+                        continue  # ikon/garis dekoratif — skip
+                    nomor = len(hasil) + 1
+                    dest = out_dir / f"{path.stem}_gambar_p{pno + 1}_{nomor}.png"
+                    im.save(str(dest))
+                    hasil.append({
+                        "file": str(dest),
+                        "halaman": pno + 1,
+                        "ukuran_px": f"{im.width}x{im.height}",
+                    })
+                except Exception:
+                    continue  # gambar korup — lanjut yang lain
+    finally:
+        doc.close()
+    out: dict = {"jumlah": len(hasil)}
+    for i, h in enumerate(hasil, 1):
+        out[f"hasil_{i}"] = h["file"]
+    out["detail"] = hasil
+    out["catatan"] = (
+        "Gambar tersimpan sebagai PNG di folder yang sama dengan PDF — "
+        "path-nya bisa langsung dipakai untuk sisip_gambar ke DOCX."
+        if hasil
+        else "Tidak ada gambar yang bisa diekstrak (PDF murni teks/vektor)."
+    )
+    return json.dumps(out)
+
+
 def _pdf_op(path: Path, op: str, args: dict, out: Path) -> str:
     import pikepdf
 
@@ -374,7 +518,41 @@ def _pdf_op(path: Path, op: str, args: dict, out: Path) -> str:
 # ============ konversi: DOCX ⇄ PDF ============
 
 def _docx_ke_pdf(path: Path, out: Path) -> str:
-    """Render docx ke PDF dengan reportlab: paragraf (bold/italic/underline/
+    """docx → PDF. Utamakan LibreOffice headless (fidelitas setara aplikasi
+    office — persis seperti hasil print/export LibreOffice). Bila LibreOffice
+    tidak terpasang, fallback ke renderer reportlab ringan di bawah."""
+    soffice = shutil.which("libreoffice") or shutil.which("soffice")
+    if soffice:
+        import subprocess
+        import tempfile
+
+        try:
+            with tempfile.TemporaryDirectory(prefix="owlchat-lo-") as td:
+                # Profil terpisah agar tidak bentrok dgn LibreOffice yang
+                # sedang jalan, dan tiap konversi isolasi sendiri.
+                profile = (Path(td) / "profile").as_uri()
+                proc = subprocess.run(
+                    [
+                        soffice, "--headless", "--norestore", "--nolockcheck",
+                        f"-env:UserInstallation={profile}",
+                        "--convert-to", "pdf", "--outdir", td, str(path),
+                    ],
+                    capture_output=True, text=True, timeout=180,
+                )
+                pdf = Path(td) / f"{path.stem}.pdf"
+                if proc.returncode == 0 and pdf.exists():
+                    shutil.move(str(pdf), str(out))
+                    return json.dumps({
+                        "hasil": str(out),
+                        "catatan": "dikonversi via LibreOffice (fidelitas penuh)",
+                    })
+        except (subprocess.TimeoutExpired, OSError):
+            pass  # lanjut ke renderer fallback
+    return _docx_ke_pdf_reportlab(path, out)
+
+
+def _docx_ke_pdf_reportlab(path: Path, out: Path) -> str:
+    """Renderer PDF ringan (reportlab): paragraf (bold/italic/underline/
     size/alignment), spacing, gambar inline, tabel — tanpa LibreOffice."""
     from docx.oxml.ns import qn
     from reportlab.lib.pagesizes import A4
@@ -404,7 +582,9 @@ def _docx_ke_pdf(path: Path, out: Path) -> str:
     m_bottom = attr_pt(sect, 'w:bottom', 72)
     m_left = attr_pt(sect, 'w:left', 72)
 
-    # default font dari styles.xml (lxml API)
+    # default font dari styles.xml (lxml API) — dipetakan ke font PDF standar
+    # (reportlab hanya punya Times-Roman/Helvetica/Courier bawaan; nama font
+    # Word seperti "Times New Roman" akan memicu error family mapping).
     base_font = 'Times-Roman'
     base_size = 11
     try:
@@ -413,16 +593,39 @@ def _docx_ke_pdf(path: Path, out: Path) -> str:
         )
         if dd is not None:
             fonts = dd.find(qn('w:rFonts'))
-            ascii_font = fonts.get(qn('w:ascii')) if fonts is not None else None
+            ascii_font = (fonts.get(qn('w:ascii')) or '') if fonts is not None else ''
             sz_el = dd.find(qn('w:sz'))
-            if ascii_font:
-                base_font = ascii_font if ascii_font in ('Times New Roman', 'Times') else 'Helvetica'
+            fam = ascii_font.lower()
+            if 'courier' in fam or 'mono' in fam or 'consol' in fam:
+                base_font = 'Courier'
+            elif any(k in fam for k in ('arial', 'helvet', 'calibri', 'verdana', 'tahoma',
+                                        'segoe', 'sans')):
+                base_font = 'Helvetica'
+            else:
+                # Times New Roman/serif lain → Times-Roman
+                base_font = 'Times-Roman'
             if sz_el is not None and sz_el.get(qn('w:val')):
                 base_size = int(sz_el.get(qn('w:val'))) / 2
     except Exception:
         pass
 
+    # Daftarkan pemetaan family/bold/italic untuk font standar — markup
+    # <b>/<i> reportlab butuh ini; tanpa mapping muncul error
+    # "Can't map determine family/bold/italic for ...".
+    from reportlab.lib.fonts import addMapping
+    for fam_name, reg, bold, ital, bold_ital in (
+        ('Times-Roman', 'Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic'),
+        ('Helvetica', 'Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique'),
+        ('Courier', 'Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique'),
+    ):
+        addMapping(fam_name, 0, 0, reg)
+        addMapping(fam_name, 1, 0, bold)
+        addMapping(fam_name, 0, 1, ital)
+        addMapping(fam_name, 1, 1, bold_ital)
+
     ALIGN = {'LEFT': TA_LEFT, 'CENTER': TA_CENTER, 'RIGHT': TA_RIGHT, 'JUSTIFY': TA_JUSTIFY}
+    # File gambar sementara untuk reportlab — dihapus setelah build.
+    temp_files: list[str] = []
 
     def run_markup(r) -> str:
         text = ''
@@ -479,7 +682,9 @@ def _docx_ke_pdf(path: Path, out: Path) -> str:
             rid = blip.get(qn('r:embed'))
             if not rid:
                 continue
-            part = doc.part.related_parts.get(rid)
+            # Resolusi relatif ke PART milik paragraf — gambar di header
+            # menunjuk rels header, bukan rels dokumen utama.
+            part = p.part.related_parts.get(rid)
             if part is None:
                 continue
             w = int(ext.get('cx')) / 12700  # EMU → pt
@@ -489,7 +694,22 @@ def _docx_ke_pdf(path: Path, out: Path) -> str:
                 h = h * max_w / w
                 w = max_w
             from io import BytesIO
-            img = RLImage(BytesIO(part.blob), width=w, height=h)
+            from PIL import Image as PILImage
+            try:
+                # Validasi dulu dengan PIL (gambar korup → lewati), lalu
+                # tulis ke file temp — platypus.Image versi ini hanya menerima
+                # path (ImageReader/objek PIL menimbulkan TypeError), dan
+                # BytesIO mentah bermasalah saat dibaca ulang lazy di build.
+                PILImage.open(BytesIO(part.blob)).load()
+                import tempfile
+                suffix = (Path(part.partname).suffix or '.png').lower()
+                tf = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
+                tf.write(part.blob)
+                tf.close()
+                temp_files.append(tf.name)
+                img = RLImage(tf.name, width=w, height=h)
+            except Exception:
+                continue  # gambar rusak/tak dikenal — lewati, jangan gagalkan
             img.hAlign = 'CENTER'
             return img
         text_parts = [run_markup(r) for r in p.runs]
@@ -509,6 +729,84 @@ def _docx_ke_pdf(path: Path, out: Path) -> str:
         )
         return Paragraph(text, st)
 
+    # ---- sel tabel & border tabel ----
+    # Sel berisi flowables (Paragraph markup / gambar) — teks markup mentah
+    # di string sel akan tampil harfiah (<b> terlihat di PDF).
+    cell_style = ParagraphStyle(
+        'cell', fontName=base_font, fontSize=base_size, leading=base_size * 1.2
+    )
+
+    def cell_flowables(cell) -> list:
+        flows = []
+        for p in cell.paragraphs:
+            if p._p.find('.//' + qn('a:blip')) is not None:
+                fl = para_flowable(p)  # sel berisi gambar
+                if fl is not None:
+                    flows.append(fl)
+                continue
+            text = ''.join(run_markup(r) for r in p.runs).strip()
+            flows.append(Paragraph(text or ' ', cell_style))
+        return flows or [Paragraph(' ', cell_style)]
+
+    def tbl_border_style(tbl_el) -> list:
+        """Hormati tblBorders: nil → tanpa garis; grid penuh hanya bila
+        tblBorders tidak ada. Kop surat (border nil + bottom double) tidak
+        lagi digarisi kotak abu-abu."""
+        style = [
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 4),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+            ('TOPPADDING', (0, 0), (-1, -1), 2),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
+        ]
+        tblPr = tbl_el.find(qn('w:tblPr'))
+        borders = tblPr.find(qn('w:tblBorders')) if tblPr is not None else None
+        if borders is None:
+            style.append(('GRID', (0, 0), (-1, -1), 0.5, colors.grey))
+            return style
+
+        def bval(tag: str) -> str:
+            el = borders.find(qn('w:' + tag))
+            return (el.get(qn('w:val')) or 'nil') if el is not None else 'nil'
+
+        off = ('nil', 'none')
+        if bval('top') not in off:
+            style.append(('LINEABOVE', (0, 0), (-1, 0), 0.6, colors.black))
+        if bval('bottom') not in off:
+            style.append(('LINEBELOW', (0, -1), (-1, -1), 0.6, colors.black))
+        if bval('left') not in off:
+            style.append(('LINEBEFORE', (0, 0), (0, -1), 0.6, colors.black))
+        if bval('right') not in off:
+            style.append(('LINEAFTER', (-1, 0), (-1, -1), 0.6, colors.black))
+        if bval('insideH') not in off:
+            style.append(('LINEBELOW', (0, 0), (-1, -2), 0.4, colors.grey))
+        if bval('insideV') not in off:
+            style.append(('LINEAFTER', (0, 0), (-2, -1), 0.4, colors.grey))
+        return style
+
+    def table_flowables(tbl_el) -> list:
+        tbl = docx.table.Table(tbl_el, doc)
+        data = [[cell_flowables(cell) for cell in row.cells] for row in tbl.rows]
+        if not data:
+            return []
+        t = RLTable(data)
+        t.setStyle(TableStyle(tbl_border_style(tbl_el)))
+        # Lebar kolom dari tblGrid bila tersedia (menjaga proporsi kop surat
+        # agar teks tidak ter-wrap menyempit).
+        grid_el = tbl_el.find(qn('w:tblGrid'))
+        if grid_el is not None:
+            widths = [
+                int(gc.get(qn('w:w')) or 0) / 20.0  # twips → pt
+                for gc in grid_el.findall(qn('w:gridCol'))
+            ]
+            if widths and all(w > 0 for w in widths):
+                total = sum(widths)
+                avail = page_w - m_left - m_right
+                if total > avail:
+                    widths = [w * avail / total for w in widths]
+                t._argW = widths
+        return [t, Spacer(1, 6)]
+
     story = []
     for child in doc.element.body.iterchildren():
         if child.tag == qn('w:p'):
@@ -517,35 +815,47 @@ def _docx_ke_pdf(path: Path, out: Path) -> str:
             if fl is not None:
                 story.append(fl)
         elif child.tag == qn('w:tbl'):
-            tbl = docx.table.Table(child, doc)
-            data = []
-            for row in tbl.rows:
-                cells = []
-                for cell in row.cells:
-                    cell_text = '<br/>'.join(
-                        ''.join(run_markup(r) for r in p.runs).strip() or ' '
-                        for p in cell.paragraphs
-                    )
-                    cells.append(cell_text)
-                data.append(cells)
-            if data:
-                t = RLTable(data)
-                t.setStyle(TableStyle([
-                    ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
-                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-                    ('LEFTPADDING', (0, 0), (-1, -1), 4),
-                    ('RIGHTPADDING', (0, 0), (-1, -1), 4),
-                    ('TOPPADDING', (0, 0), (-1, -1), 2),
-                    ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
-                ]))
-                story.append(t)
-                story.append(Spacer(1, 6))
+            story.extend(table_flowables(child))
+
+    # ---- header dokumen (kop surat) ----
+    # Halaman pertama pakai first-page header bila titlePg aktif; selain itu
+    # header default. Ditaruh di awal cerita (halaman 1).
+    try:
+        sect0 = doc.sections[0] if doc.sections else None
+        if sect0 is not None:
+            hdr = None
+            if sect0.different_first_page_header_footer:
+                hdr = sect0.first_page_header
+            if hdr is None or (not hdr.paragraphs and not hdr.tables):
+                hdr = sect0.header
+            if hdr is not None and (hdr.paragraphs or hdr.tables):
+                header_flows: list = []
+                for child in hdr._element.iterchildren():
+                    if child.tag == qn('w:p'):
+                        p = docx.text.paragraph.Paragraph(child, hdr)
+                        fl = para_flowable(p)
+                        if fl is not None:
+                            header_flows.append(fl)
+                    elif child.tag == qn('w:tbl'):
+                        header_flows.extend(table_flowables(child))
+                if header_flows:
+                    header_flows.append(Spacer(1, 10))
+                    story[:0] = header_flows
+    except Exception:
+        # header bermasalah jangan gagalkan konversi — tapi cetak sebabnya
+        import traceback
+        traceback.print_exc()
 
     pdf_doc = SimpleDocTemplate(
         str(out), pagesize=(page_w, page_h),
         leftMargin=m_left, rightMargin=m_right, topMargin=m_top, bottomMargin=m_bottom,
     )
-    pdf_doc.build(story)
+    try:
+        pdf_doc.build(story)
+    finally:
+        for tf in temp_files:
+            with contextlib.suppress(OSError):
+                Path(tf).unlink(missing_ok=True)
     return json.dumps({"hasil": str(out), "catatan": "pratinjau PDF ringan; layout kompleks (float/teks melingkar) tidak didukung"})
 
 
@@ -572,6 +882,8 @@ def handle_documents(args: dict) -> str:
     if path.suffix.lower() == ".pdf":
         if op == "jadi_docx":
             return _pdf_ke_docx(path, out)
+        if op == "ekstrak_gambar":
+            return _pdf_ekstrak_gambar(path, args)
         return _pdf_op(path, op, args, out)
     if path.suffix.lower() == ".docx":
         if op == "jadi_pdf":
@@ -597,9 +909,15 @@ DOCS_TOOL = Tool(
         "number2/number3), "
         "'isi_template' (ganti {{placeholder}}, kirim 'nilai' dict), "
         "'ubah_nomor_halaman' (mulai_dari opsional), "
+        "'sisip_gambar' (sisipkan file gambar png/jpg/webp ke dokumen: `gambar` "
+        "= path file gambar, mis. hasil ekstrak_gambar; `lebar_cm` opsional; "
+        "posisi: akhir/setelah_cari/sebelum_cari + `cari`; align opsional), "
         "'jelaskan_isi' (kembalikan teks dengan [indeks|alignment|bold] per "
         "paragraf — gunakan indeks/teks untuk operasi lain). "
         "Operasi PDF (op): 'jadi_docx' (konversi PDF teks → docx yang bisa diedit), "
+        "'ekstrak_gambar' (simpan semua gambar di PDF sebagai file PNG di folder "
+        "yang sama; `min_px` opsional, default 32 — path gambar hasilnya bisa "
+        "langsung dipakai untuk sisip_gambar), "
         "'ubah_warna_teks' (warna_dari/warna_ke RGB 0..1), 'jelaskan_isi'. "
         "Operasi DOCX op 'jadi_pdf' mengubah docx → PDF. "
         "path wajib dari konteks file yang tersedia, jangan mengarang path."
@@ -617,8 +935,10 @@ DOCS_TOOL = Tool(
                     "tambah_paragraf",
                     "isi_template",
                     "ubah_nomor_halaman",
+                    "sisip_gambar",
                     "ubah_warna_teks",
                     "jelaskan_isi",
+                    "ekstrak_gambar",
                     "jadi_pdf",
                     "jadi_docx",
                 ],
@@ -641,10 +961,13 @@ DOCS_TOOL = Tool(
             "posisi": {"type": "string", "enum": ["akhir", "setelah_cari", "sebelum_cari"]},
             "cari": {"type": "string", "description": "teks penanda paragraf target"},
             "list": {"type": "string", "enum": ["bullet", "bullet2", "bullet3", "number", "number2", "number3"]},
+            "gambar": {"type": "string", "description": "path file gambar (png/jpg/webp) untuk sisip_gambar"},
+            "lebar_cm": {"type": "number", "description": "lebar gambar dalam cm (sisip_gambar); kosong = ukuran asli"},
             "nilai": {"type": "object", "description": "untuk isi_template: {placeholder: nilai}"},
             "warna_dari": {"type": "array", "items": {"type": "number"}},
             "warna_ke": {"type": "array", "items": {"type": "number"}},
             "mulai_dari": {"type": "integer"},
+            "min_px": {"type": "integer", "description": "ukuran gambar minimum (ekstrak_gambar), default 32"},
             "output_path": {"type": "string"},
         },
         "required": ["path", "op"],

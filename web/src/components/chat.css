@@ -472,11 +472,20 @@
   border-color: var(--accent);
 }
 
+/* Chip tautan pada pesan user — <a>, bukan <button>. */
+a.msg-file {
+  text-decoration: none;
+}
+
+a.msg-file .msg-file-icon {
+  color: var(--accent);
+}
+
 .msg-file-icon {
   flex-shrink: 0;
 }
 
-.msg-file span:last-child {
+.msg-file-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -549,9 +558,15 @@
   font-size: var(--fs-xs);
   color: var(--text-primary);
   max-width: 260px;
+}
+
+/* Ellipsis di TEKS chip saja — supaya tombol × tidak terdorong keluar
+   (dulu ikut kepotong overflow:hidden chip saat teks panjang). */
+.chat-chip-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .chat-file-chip button {
@@ -561,6 +576,7 @@
   cursor: pointer;
   font-size: var(--fs-sm);
   padding: 0;
+  flex-shrink: 0;
 }
 
 .chat-inputbox {
@@ -620,6 +636,146 @@
 .chat-attach:hover {
   background: var(--hover-tint);
   color: var(--text-primary);
+}
+
+/* Menu + : lampir file / tautan / pilih skill. */
+.chat-plus {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.chat-plus-menu {
+  position: absolute;
+  bottom: calc(100% + var(--space-2));
+  left: 0;
+  z-index: var(--z-popover);
+  min-width: 280px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-1);
+  animation: chat-plus-in var(--dur-fast) var(--ease-standard);
+}
+
+@keyframes chat-plus-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.chat-plus-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.chat-plus-item:hover:not(:disabled) {
+  background: var(--hover-tint);
+}
+
+.chat-plus-item:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+
+.chat-plus-hint {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  padding-left: var(--space-3);
+}
+
+.chat-plus-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+.chat-plus-form input {
+  height: 38px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  padding: 0 var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+.chat-plus-form input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.chat-plus-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.chat-plus-primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  font-weight: var(--fw-semibold);
+}
+
+.chat-plus-primary:hover:not(:disabled) {
+  background: var(--btn-primary-bg-hover);
+}
+
+.chat-plus-primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.chat-plus-skills {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.chat-plus-back {
+  color: var(--text-secondary);
+  font-weight: var(--fw-semibold);
+}
+
+.chat-plus-empty {
+  padding: var(--space-3);
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+/* Chip tautan & skill yang dipin — aksen berbeda dari chip file. */
+.chat-link-chip {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent-text);
+}
+
+.chat-skill-chip {
+  background: var(--label-teal-soft);
+  border-color: transparent;
+  color: var(--label-teal);
 }
 
 .chat-send {

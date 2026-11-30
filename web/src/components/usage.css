@@ -392,3 +392,252 @@
 .usage-empty {
   color: var(--text-tertiary);
 }
+
+/* ==== Skill (paket instruksi ala Claude Skills) ==== */
+
+/* Dua form skill (GitHub & paste) berdampingan di layar lebar. */
+.usage-skill-forms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  align-items: start;
+  margin-top: var(--space-3);
+}
+
+.usage-skill-forms .usage-skill-form {
+  margin: 0;
+  height: 100%;
+}
+
+@media (max-width: 900px) {
+  .usage-skill-forms {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Kartu form pasang skill — vertikal, textarea mono ala editor. */
+.usage-skill-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+  padding: var(--space-4);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.usage-skill-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--text-secondary);
+}
+
+.usage-skill-form input[type='text'],
+.usage-skill-form textarea {
+  width: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  padding: var(--space-2) var(--space-3);
+}
+
+.usage-skill-form input[type='text'] {
+  height: 38px;
+}
+
+.usage-skill-form textarea {
+  font-family: var(--font-mono);
+  line-height: var(--lh-normal);
+  min-height: 120px;
+  resize: vertical;
+}
+
+.usage-skill-form input:focus-visible,
+.usage-skill-form textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.usage-skill-hint {
+  font-weight: var(--fw-regular);
+  color: var(--text-tertiary);
+}
+
+/* Penghitung karakter isi skill — merah saat melewati batas server. */
+.usage-skill-counter {
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  text-align: right;
+}
+
+.usage-skill-counter.over {
+  color: var(--danger);
+  font-weight: var(--fw-semibold);
+}
+
+.usage-skill-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.usage-skill-actions button[type='submit'] {
+  height: 38px;
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+.usage-skill-actions button[type='submit']:hover:not(:disabled) {
+  background: var(--btn-primary-bg-hover);
+}
+
+.usage-skill-actions button[type='submit']:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Tombol upload: label ditata sebagai tombol, input file asli tersembunyi. */
+.usage-skill-upload {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 var(--space-3);
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+
+.usage-skill-upload:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.usage-skill-upload input {
+  /* Input asli disembunyikan — label tetap jadi target klik & fokus keyboard. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.usage-skill-upload:focus-within {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+/* Pesan hasil pasang/upload skill. */
+@keyframes usage-skill-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.usage-skill-msg {
+  font-size: var(--fs-xs);
+  animation: usage-skill-msg-in var(--dur-base) var(--ease-standard);
+}
+
+.usage-skill-msg.ok {
+  color: var(--accent-text);
+}
+
+.usage-skill-msg.err {
+  color: var(--danger);
+}
+
+/* Pill status aktif/mati di tabel skill. */
+.usage-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}
+
+.usage-pill.on {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.usage-pill.off {
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+
+/* Deskripsi sekunder di baris tabel & list toggle skill.
+   Di tabel: maks 2 baris dengan ellipsis — teks penuh tetap ada di title. */
+.usage-skill-desc {
+  color: var(--text-secondary);
+  max-width: 360px;
+}
+
+.usage-skill-desc .usage-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Kolom file di tabel skill. */
+.usage-skill-files {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.usage-pill.warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+  margin-left: var(--space-1);
+}
+
+/* Baris tabel skill rata tengah agar kompak. */
+.usage-table .usage-skill-row td {
+  vertical-align: middle;
+}
+
+.usage-mcp .usage-skill-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.usage-mcp .usage-skill-name small {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
+  color: var(--text-tertiary);
+}

@@ -5,6 +5,10 @@ import {
   Menu,
   Ban,
   TriangleAlert,
+  Paperclip,
+  Link2,
+  Puzzle,
+  Image as ImageIcon,
   FileText,
   FileSpreadsheet,
   FileCode,
@@ -114,12 +118,55 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     pendingFiles,
     addFiles,
     removePendingFile,
+    uploadError,
+    dismissUploadError,
     setPreviewFile,
   } = useChat();
   const [input, setInput] = useState('');
+  // Lampiran tautan & pin skill dikelola di context (dipakai saat kirim).
+  const chatCtx = useChat();
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // ---- Menu + (lampir file / tautan / pilih skill) ----
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [plusView, setPlusView] = useState<'root' | 'link' | 'skill'>('root');
+  const [linkInput, setLinkInput] = useState('');
+  const [skills, setSkills] = useState<{ id: number; name: string; description: string; enabled: number }[]>([]);
+  const plusRef = useRef<HTMLDivElement>(null);
+  const { pendingLink, addLink, removePendingLink, pinnedSkills, pendingPins, pinSkill, unpinSkill } = chatCtx;
+  // Chip skill: server-pinned untuk chat tersimpan, pending untuk chat baru.
+  const pinned = activeChatId ? pinnedSkills : pendingPins;
+
+  // Muat daftar skill aktif saat menu skill dibuka.
+  const openPlus = (view: 'root' | 'link' | 'skill') => {
+    setPlusOpen(true);
+    setPlusView(view);
+    if (view === 'skill') {
+      fetch('/api/skills')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { skills?: typeof skills } | null) => setSkills(d?.skills ?? []))
+        .catch(() => setSkills([]));
+    }
+  };
+
+  // Tutup menu saat klik di luar atau Escape.
+  useEffect(() => {
+    if (!plusOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (plusRef.current && !plusRef.current.contains(e.target as Node)) setPlusOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPlusOpen(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [plusOpen]);
 
   // ---- Checkpoint navigasi pesan user (ala DeepSeek/Qwen) ----
   const checkpoints = useMemo(
@@ -208,6 +255,16 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
           </button>
         </div>
       )}
+      {uploadError && (
+        <div className="chat-banner chat-banner-warning" role="alert">
+          <span style={{ whiteSpace: 'pre-line' }}>
+            <TriangleAlert className="icon" size={15} aria-hidden="true" /> {uploadError}
+          </span>
+          <button onClick={dismissUploadError} aria-label="Tutup pesan error">
+            ×
+          </button>
+        </div>
+      )}
       <div className="chat-scroll" ref={scrollRef} onScroll={handleCpScroll}>
         {!activeChatId && messages.length === 0 && !stream.streaming && (
           <div className="chat-empty">
@@ -224,9 +281,9 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
           const sources = (m.toolCalls ?? []).flatMap((t) => t.sources ?? []);
           return (
             <div key={m.id} className={`msg msg-${m.role}`} data-mid={m.id}>
-              {m.files && m.files.length > 0 && (
+              {(m.files?.length || (m.role === 'user' && m.link)) ? (
                 <div className="msg-files">
-                  {m.files.map((f) => (
+                  {m.files?.map((f) => (
                     <button
                       key={f.id}
                       className="msg-file"
@@ -241,14 +298,32 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                             return <FileSpreadsheet size={14} aria-hidden="true" />;
                           if (ext === 'md' || ext === 'mmd' || ext === 'mermaid')
                             return <FileCode size={14} aria-hidden="true" />;
+                          if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext))
+                            return <ImageIcon size={14} aria-hidden="true" />;
                           return <File size={14} aria-hidden="true" />;
                         })()}
                       </span>
-                      {f.name}
+                      <span className="msg-file-name">{f.name}</span>
                     </button>
                   ))}
+                  {m.role === 'user' && m.link && (
+                    <a
+                      className="msg-file msg-file-link"
+                      href={m.link}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={m.link}
+                    >
+                      <span aria-hidden="true" className="msg-file-icon">
+                        <Link2 size={14} />
+                      </span>
+                      <span className="msg-file-name">
+                        {m.link.replace(/^https?:\/\//, '').slice(0, 48)}
+                      </span>
+                    </a>
+                  )}
                 </div>
-              )}
+              ) : null}
               {m.role === 'user' ? (
                 <div className="msg-user-text">{m.content}</div>
               ) : (
@@ -327,16 +402,34 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
         </button>
       )}
       <form className="chat-inputbar" onSubmit={onSubmit}>
-        {pendingFiles.length > 0 && (
+        {(pendingFiles.length > 0 || pendingLink || pinned.length > 0) && (
           <div className="chat-files">
             {pendingFiles.map((f) => (
               <span key={f.id} className="chat-file-chip">
-                {f.name}
+                <span className="chat-chip-text">{f.name}</span>
                 <button
                   type="button"
                   aria-label={`Hapus ${f.name}`}
                   onClick={() => removePendingFile(f.id)}
                 >
+                  ×
+                </button>
+              </span>
+            ))}
+            {pendingLink && (
+              <span className="chat-file-chip chat-link-chip" title={pendingLink}>
+                <Link2 className="icon" size={12} aria-hidden="true" />
+                <span className="chat-chip-text">{pendingLink.replace(/^https?:\/\//, '').slice(0, 40)}</span>
+                <button type="button" aria-label="Hapus tautan" onClick={removePendingLink}>
+                  ×
+                </button>
+              </span>
+            )}
+            {pinned.map((s) => (
+              <span key={s.id} className="chat-file-chip chat-skill-chip" title="Skill dipin untuk percakapan ini">
+                <Puzzle className="icon" size={12} aria-hidden="true" />
+                <span className="chat-chip-text">{s.name}</span>
+                <button type="button" aria-label={`Lepas skill ${s.name}`} onClick={() => void unpinSkill(s.id)}>
                   ×
                 </button>
               </span>
@@ -348,22 +441,136 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
             ref={fileInputRef}
             type="file"
             hidden
-            accept=".pdf,.docx,.xlsx,.md,.txt"
             multiple
             onChange={(e) => {
               if (e.target.files?.length) void addFiles(e.target.files);
               e.target.value = '';
             }}
           />
-          <button
-            type="button"
-            className="chat-attach"
-            title="Lampirkan file"
-            aria-label="Lampirkan file"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            ＋
-          </button>
+          <div className="chat-plus" ref={plusRef}>
+            <button
+              type="button"
+              className="chat-attach"
+              title="Lampirkan file, tautan, atau skill"
+              aria-label="Lampirkan file, tautan, atau skill"
+              aria-expanded={plusOpen}
+              onClick={() => (plusOpen ? setPlusOpen(false) : openPlus('root'))}
+            >
+              ＋
+            </button>
+            {plusOpen && (
+              <div className="chat-plus-menu" role="menu">
+                {plusView === 'root' && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="chat-plus-item"
+                      onClick={() => {
+                        setPlusOpen(false);
+                        fileInputRef.current?.click();
+                      }}
+                    >
+                      <Paperclip className="icon" size={15} aria-hidden="true" /> Lampirkan file
+                      <span className="chat-plus-hint">Semua format file</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="chat-plus-item"
+                      onClick={() => openPlus('link')}
+                    >
+                      <Link2 className="icon" size={15} aria-hidden="true" /> Lampirkan tautan
+                      <span className="chat-plus-hint">Isi halaman jadi konteks</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="chat-plus-item"
+                      onClick={() => openPlus('skill')}
+                    >
+                      <Puzzle className="icon" size={15} aria-hidden="true" /> Gunakan skill
+                      <span className="chat-plus-hint">Pin skill ke percakapan ini</span>
+                    </button>
+                  </>
+                )}
+                {plusView === 'link' && (
+                  // div, bukan <form> — form bersarang di dalam form chat itu
+                  // invalid HTML dan submit-nya nyasar ke form luar.
+                  <div className="chat-plus-form">
+                    <input
+                      type="url"
+                      autoFocus
+                      value={linkInput}
+                      onChange={(e) => setLinkInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && linkInput.trim()) {
+                          e.preventDefault();
+                          addLink(linkInput);
+                          setLinkInput('');
+                          setPlusOpen(false);
+                        }
+                      }}
+                      placeholder="https://…"
+                      aria-label="URL tautan"
+                    />
+                    <div className="chat-plus-actions">
+                      <button type="button" className="chat-plus-item" onClick={() => openPlus('root')}>
+                        ← Kembali
+                      </button>
+                      <button
+                        type="button"
+                        className="chat-plus-item chat-plus-primary"
+                        disabled={!linkInput.trim()}
+                        onClick={() => {
+                          if (!linkInput.trim()) return;
+                          addLink(linkInput);
+                          setLinkInput('');
+                          setPlusOpen(false);
+                        }}
+                      >
+                        Lampirkan
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {plusView === 'skill' && (
+                  <div className="chat-plus-skills">
+                    <button
+                      type="button"
+                      className="chat-plus-item chat-plus-back"
+                      onClick={() => openPlus('root')}
+                    >
+                      ← Kembali
+                    </button>
+                    {skills.map((s) => {
+                      const already = pinned.some((p) => p.id === s.id);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          role="menuitem"
+                          className="chat-plus-item"
+                          disabled={already}
+                          title={s.description}
+                          onClick={() => {
+                            void pinSkill({ id: s.id, name: s.name });
+                            setPlusOpen(false);
+                          }}
+                        >
+                          <Puzzle className="icon" size={15} aria-hidden="true" /> {s.name}
+                          <span className="chat-plus-hint">{already ? 'sudah dipin' : 'pin ke chat ini'}</span>
+                        </button>
+                      );
+                    })}
+                    {skills.length === 0 && (
+                      <span className="chat-plus-empty">Belum ada skill aktif.</span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
           <textarea
             ref={textareaRef}
             className="chat-input"

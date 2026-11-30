@@ -18,6 +18,7 @@ export interface ChatMessage {
   toolCalls?: { tool: string; summary: string; args?: string; sources?: { no: number; url: string; judul: string }[] }[] | null;
   thinking?: string | null;
   files?: { id: number; name: string; mime?: string }[];
+  link?: string | null;
   createdAt: string;
 }
 
@@ -60,6 +61,15 @@ interface ChatState {
   pendingFiles: PreviewFile[];
   addFiles: (f: FileList) => Promise<void>;
   removePendingFile: (id: number) => void;
+  uploadError: string | null;
+  dismissUploadError: () => void;
+  pendingLink: string | null;
+  addLink: (url: string) => void;
+  removePendingLink: () => void;
+  pinnedSkills: { id: number; name: string }[];
+  pendingPins: { id: number; name: string }[];
+  pinSkill: (skill: { id: number; name: string }) => Promise<void>;
+  unpinSkill: (skillId: number) => Promise<void>;
   previewFile: PreviewFile | null;
   setPreviewFile: (f: PreviewFile | null) => void;
   refreshChats: () => Promise<void>;
@@ -101,8 +111,24 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [quotaBlocked, setQuotaBlocked] = useState<string | null>(null);
   const [pendingFiles, setPendingFiles] = useState<PreviewFile[]>([]);
   const [previewFile, setPreviewFile] = useState<PreviewFile | null>(null);
+  // Lampiran tautan (menu +) — satu URL per pesan, diambil kontennya saat kirim.
+  const [pendingLink, setPendingLink] = useState<string | null>(null);
+  // Skill yang dipin ke percakapan aktif (menimpa default skill).
+  const [pinnedSkills, setPinnedSkills] = useState<{ id: number; name: string }[]>([]);
+  // Pin di chat baru (belum tersimpan) — baru ditulis ke server saat pesan
+  // pertama dikirim, supaya chat tidak terbuat cuma karena memilih skill.
+  const [pendingPins, setPendingPins] = useState<{ id: number; name: string }[]>([]);
 
+  const addLink = useCallback((url: string) => {
+    setPendingLink(url.trim());
+  }, []);
+
+  const removePendingLink = useCallback(() => setPendingLink(null), []);
+
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const addFiles = useCallback(async (list: FileList) => {
+    setUploadError(null);
+    const errors: string[] = [];
     for (const f of Array.from(list)) {
       const fd = new FormData();
       fd.append('file', f);
@@ -110,8 +136,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       if (r.ok) {
         const d = (await r.json()) as { file: PreviewFile };
         setPendingFiles((p) => [...p, d.file]);
+      } else {
+        const d = (await r.json().catch(() => null)) as { error?: string } | null;
+        errors.push(`${f.name}: ${d?.error ?? `gagal (${r.status})`}`);
       }
     }
+    if (errors.length) setUploadError(errors.join('\n'));
   }, []);
 
   const removePendingFile = useCallback((id: number) => {
@@ -161,22 +191,67 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const loadChatSkills = useCallback(async (chatId: number) => {
+    const r = await fetch(`/api/chats/${chatId}`);
+    if (r.ok) {
+      const d = (await r.json()) as { skills?: { id: number; name: string }[] };
+      setPinnedSkills(d.skills ?? []);
+    }
+  }, []);
+
+  const pinSkill = useCallback(
+    async (skill: { id: number; name: string }) => {
+      // Chat baru: tunda pin sampai pesan pertama dikirim — jangan buat chat.
+      if (!activeChatId) {
+        setPendingPins((p) => (p.some((s) => s.id === skill.id) ? p : [...p, skill]));
+        return;
+      }
+      await fetch(`/api/chats/${activeChatId}/skills`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ skillId: skill.id }),
+      });
+      await loadChatSkills(activeChatId);
+    },
+    [activeChatId, loadChatSkills]
+  );
+
+  const unpinSkill = useCallback(
+    async (skillId: number) => {
+      setPinnedSkills((p) => p.filter((s) => s.id !== skillId));
+      setPendingPins((p) => p.filter((s) => s.id !== skillId));
+      if (activeChatId) {
+        await fetch(`/api/chats/${activeChatId}/skills/${skillId}`, { method: 'DELETE' });
+      }
+    },
+    [activeChatId]
+  );
+
   useEffect(() => {
     if (user) void refreshChats();
   }, [user, refreshChats]);
 
-  const openChat = useCallback(async (id: number) => {
-    setActiveChatId(id);
-    const r = await fetch(`/api/chats/${id}`);
-    if (r.ok) {
-      const data = (await r.json()) as { messages: ChatMessage[] };
-      setMessages(data.messages);
-    }
-  }, []);
+  const openChat = useCallback(
+    async (id: number) => {
+      setActiveChatId(id);
+      setPendingLink(null);
+      setPendingPins([]);
+      void loadChatSkills(id);
+      const r = await fetch(`/api/chats/${id}`);
+      if (r.ok) {
+        const data = (await r.json()) as { messages: ChatMessage[] };
+        setMessages(data.messages);
+      }
+    },
+    [loadChatSkills]
+  );
 
   const newChat = useCallback(() => {
     setActiveChatId(null);
     setMessages([]);
+    setPendingLink(null);
+    setPinnedSkills([]);
+    setPendingPins([]);
   }, []);
 
   const deleteChat = useCallback(
@@ -202,6 +277,18 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         const data = (await r.json()) as { chat: ChatSummary };
         chatId = data.chat.id;
         setActiveChatId(chatId);
+        // Tulis pin skill yang ditunda (dipilih sebelum chat ada).
+        for (const s of pendingPins) {
+          await fetch(`/api/chats/${chatId}/skills`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ skillId: s.id }),
+          });
+        }
+        if (pendingPins.length > 0) {
+          setPinnedSkills(pendingPins);
+          setPendingPins([]);
+        }
         void refreshChats();
       }
       const localUser: ChatMessage = {
@@ -210,7 +297,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         content,
         model: null,
         usage: null,
-        files: pendingFiles.map((f) => ({ id: f.id, name: f.name })),        createdAt: new Date().toISOString(),
+        files: pendingFiles.map((f) => ({ id: f.id, name: f.name })),
+        link: pendingLink ?? undefined,
+        createdAt: new Date().toISOString(),
       };
       setMessages((m) => [...m, localUser]);
       setStream({ streaming: true, streamContent: '', streamModel: null, thinking: '', steps: [] });
@@ -225,9 +314,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             effort,
             content,
             fileIds: pendingFiles.map((f) => f.id),
+            link: pendingLink ?? undefined,
           }),
         });
         setPendingFiles([]);
+        setPendingLink(null);
         if (!r.ok || !r.body) {
           const err = (await r.json().catch(() => ({}))) as { error?: string; detail?: string };
           if (r.status === 402) {
@@ -318,7 +409,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [activeChatId, model, effort, pendingFiles, refreshChats, stream.streaming]
+    [activeChatId, model, effort, pendingFiles, pendingLink, pendingPins, refreshChats, stream.streaming]
   );
 
   return (
@@ -342,6 +433,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         pendingFiles,
         addFiles,
         removePendingFile,
+        uploadError,
+        dismissUploadError: () => setUploadError(null),
+        pendingLink,
+        addLink,
+        removePendingLink,
+        pinnedSkills,
+        pendingPins,
+        pinSkill,
+        unpinSkill,
         previewFile,
         setPreviewFile,
         refreshChats,

@@ -3,8 +3,10 @@ import { Hono } from 'hono';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import db, { migrate } from './lib/db.js';
+// config harus dievaluasi sebelum db: config memuat .env (termasuk DATA_DIR),
+// sedangkan db membaca DATA_DIR saat modul dimuat.
 import { config } from './lib/config.js';
+import db, { migrate } from './lib/db.js';
 import { migrateProviderKeys } from './lib/providers.js';
 import { hashPassword } from './lib/auth.js';
 import auth from './api/auth.js';
@@ -13,11 +15,15 @@ import chatStream from './api/chat.js';
 import admin from './api/admin.js';
 import filesApi from './api/files.js';
 import { adminMcp, userMcp } from './api/mcpServers.js';
+import { adminSkills, userSkills, syncSkillDirs } from './api/skills.js';
 import { models, usage } from './api/models.js';
 import { providers } from './api/providers.js';
 import { syncPrices } from './lib/priceSync.js';
 
 migrate();
+// Skill lama (sebelum multi-file) dapat folder SKILL.md di disk agar tool
+// baca_skill bisa memuat isinya.
+syncSkillDirs();
 
 // Enkripsikan API key provider yang masih plaintext (sekali saat start).
 migrateProviderKeys();
@@ -68,6 +74,8 @@ app.route('/api/admin', admin);
 app.route('/api/files', filesApi);
 app.route('/api/admin/mcp', adminMcp);
 app.route('/api/mcp', userMcp);
+app.route('/api/admin/skills', adminSkills);
+app.route('/api/skills', userSkills);
 app.route('/api/models', models);
 app.route('/api/usage', usage);
 app.route('/api/admin/providers', providers);

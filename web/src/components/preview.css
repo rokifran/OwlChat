@@ -203,6 +203,9 @@
 .preview-scaler {
   transform-origin: top left;
   transition: transform var(--dur-fast) var(--ease-standard);
+  /* Jarak antar halaman konstan di layar — di luar transform scale, jadi
+     tidak membesar/mengecil saat zoom. */
+  margin-bottom: var(--space-4);
 }
 
 /* Kertas dari docx: ukuran/margin/font diterapkan inline dari sectPr.
@@ -228,6 +231,38 @@
   max-width: 100%;
   display: block;
   margin: 0 auto;
+}
+
+/* Header/footer docx — blok kop surat di atas, penutup di bawah isi.
+   Gambar di dalamnya diskalakan sama seperti isi dokumen. */
+.preview-hf img {
+  max-width: 100%;
+  display: block;
+  margin: 0 auto;
+}
+
+.preview-hf table {
+  max-width: 100%;
+}
+
+.preview-hf-top {
+  padding-bottom: var(--space-3);
+}
+
+.preview-hf-bottom {
+  padding-top: var(--space-3);
+}
+
+/* Halaman docx hasil pemaginan: blok normal bertumpuk (BUKAN flex) —
+   flex column di Firefox menghitung shrink/kompres header berbeda dari
+   Chrome, membuat body naik menimpa header. Blok biasa deterministik di
+   semua browser. (Jarak antar halaman ada di .preview-scaler.) */
+.preview-page-docx {
+  display: block;
+}
+
+.preview-page-docx .preview-doc {
+  display: block;
 }
 
 .preview-doc a {
