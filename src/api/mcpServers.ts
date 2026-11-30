@@ -5,7 +5,7 @@
 import { Hono } from 'hono';
 import db from '../lib/db.js';
 import { requireAdmin, requireAuth } from './middleware.js';
-import { dropClient } from '../lib/mcpRunner.js';
+import { dropClient, listConnections, listConnectionErrors } from '../lib/mcpRunner.js';
 
 export interface CredentialField {
   key: string;
@@ -148,6 +148,26 @@ adminMcp.delete('/:id', (c) => {
   return c.json({ ok: true });
 });
 
+// Koneksi MCP yang sedang hidup + error spawn yang belum pulih — untuk dashboard.
+adminMcp.get('/connections', (c) => {
+  const users = db.prepare('SELECT id, username FROM users').all() as { id: number; username: string }[];
+  const servers = db.prepare('SELECT id, name FROM mcp_servers').all() as { id: number; name: string }[];
+  const uName = new Map(users.map((u) => [u.id, u.username]));
+  const sName = new Map(servers.map((s) => [s.id, s.name]));
+  const label = (userId: number, serverId: number) => ({
+    username: uName.get(userId) ?? `user ${userId}`,
+    serverName: sName.get(serverId) ?? `mcp ${serverId}`,
+  });
+  return c.json({
+    connections: listConnections().map((k) => ({
+      ...k,
+      ...label(k.userId, k.serverId),
+      error: null as string | null,
+    })),
+    errors: listConnectionErrors().map((e) => ({ ...e, ...label(e.userId, e.serverId) })),
+  });
+});
+
 // ---- User side ----
 export const userMcp = new Hono();
 userMcp.use('*', requireAuth);
@@ -162,6 +182,16 @@ userMcp.get('/', (c) => {
        ORDER BY m.id`
     )
     .all(userId) as { id: number; name: string; credentials_json: string; enabled: number; user_env: string }[];
+  const conns = new Map(
+    listConnections()
+      .filter((k) => k.userId === userId)
+      .map((k) => [k.serverId, k])
+  );
+  const errs = new Map(
+    listConnectionErrors()
+      .filter((e) => e.userId === userId)
+      .map((e) => [e.serverId, e.error])
+  );
   const servers = rows.map((m) => {
     const creds = parseCredentials(m.credentials_json);
     const filled = JSON.parse(m.user_env || '{}') as Record<string, string>;
@@ -176,6 +206,8 @@ userMcp.get('/', (c) => {
         terisi: Boolean(filled[f.key]),
       })),
       lengkap: creds.every((f) => !f.required || filled[f.key]),
+      tersambung: conns.has(m.id),
+      gagal: conns.has(m.id) ? null : errs.get(m.id) ?? null,
     };
   });
   return c.json({ servers });

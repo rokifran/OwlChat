@@ -24,6 +24,8 @@ interface Entry {
 }
 
 const clients = new Map<string, Entry>();
+// Kegagalan spawn/koneksi terakhir per key — dihapus saat koneksi sukses lagi.
+const lastError = new Map<string, string>();
 const IDLE_MS = 5 * 60 * 1000;
 
 function parseCommand(command: string): { cmd: string; args: string[] } {
@@ -77,9 +79,17 @@ async function getEntry(key: string, userId: number): Promise<Entry | null> {
     stderr: 'inherit',
   });
   const client = new Client({ name: 'owlchat', version: '0.1.0' });
-  await client.connect(transport);
+  let res;
+  try {
+    await client.connect(transport);
+    res = await client.listTools();
+  } catch (err) {
+    lastError.set(key, (err as Error)?.message ?? String(err));
+    void client.close().catch(() => {});
+    throw err;
+  }
+  lastError.delete(key);
   const child = (transport as unknown as { _process?: ChildProcess })._process ?? null;
-  const res = await client.listTools();
   const entry: Entry = {
     client,
     child,
@@ -138,6 +148,34 @@ export async function callUserTool(
     .map((p) => p.text)
     .join('\n')
     .slice(0, 30_000);
+}
+
+// Status koneksi hidup: proses MCP yang sedang berjalan per (server, user).
+export function listConnections(): {
+  serverId: number;
+  userId: number;
+  tools: number;
+  lastUsed: number;
+  pid: number | null;
+}[] {
+  return [...clients].map(([key, e]) => {
+    const [serverId = 0, userId = 0] = key.split(':').map(Number);
+    return {
+      serverId,
+      userId,
+      tools: e.tools.length,
+      lastUsed: e.lastUsed,
+      pid: e.child?.pid ?? null,
+    };
+  });
+}
+
+// Error spawn/koneksi terakhir yang belum pulih.
+export function listConnectionErrors(): { serverId: number; userId: number; error: string }[] {
+  return [...lastError].map(([key, error]) => {
+    const [serverId = 0, userId = 0] = key.split(':').map(Number);
+    return { serverId, userId, error };
+  });
 }
 
 // Hapus klien ter-cache untuk (server, user) — dipanggil saat user mengganti

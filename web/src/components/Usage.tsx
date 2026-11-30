@@ -16,6 +16,12 @@ const PERIOD_LABEL: Record<string, string> = {
 
 const usd = (v: number) => `$${v.toFixed(4)}`;
 
+const lalu = (ms: number) => {
+  if (!ms) return '—';
+  const m = Math.floor((Date.now() - ms) / 60_000);
+  return m < 1 ? 'baru saja' : `${m} mnt lalu`;
+};
+
 export function UsageView() {
   return (
     <div className="usage-page">
@@ -146,6 +152,14 @@ function UserMcpToggles() {
                 </small>
               )}
             </span>
+            {s.credentials.length > 0 && (
+              <span
+                className={`usage-pill ${s.tersambung ? 'on' : 'off'}`}
+                title={s.gagal ?? undefined}
+              >
+                {s.tersambung ? 'tersambung' : s.gagal ? 'gagal' : 'belum tersambung'}
+              </span>
+            )}
             {s.credentials.length > 0 && (
               <button onClick={() => openCredForm(s)} className={s.lengkap ? '' : 'usage-cred-needed'}>
                 Kredensial
@@ -665,12 +679,25 @@ interface McpServer {
   enabled_count: number;
 }
 
+interface McpConn {
+  userId: number;
+  username: string;
+  serverId: number;
+  serverName: string;
+  tools: number;
+  lastUsed: number;
+  pid: number | null;
+  error: string | null;
+}
+
 interface UserMcpServer {
   id: number;
   name: string;
   enabled: number;
   credentials: (CredentialField & { terisi: boolean })[];
   lengkap: boolean;
+  tersambung: boolean;
+  gagal: string | null;
 }
 
 interface ApiProvider {
@@ -826,6 +853,7 @@ function ProviderAdmin() {
 
 function McpAdmin() {
   const [servers, setServers] = useState<McpServer[]>([]);
+  const [conns, setConns] = useState<McpConn[]>([]);
   const [name, setName] = useState('');
   const [command, setCommand] = useState('');
   const [creds, setCreds] = useState<CredentialField[]>([]);
@@ -836,6 +864,14 @@ function McpAdmin() {
     if (r.ok) {
       const d = (await r.json()) as { servers: McpServer[] };
       setServers(d.servers);
+    }
+    const cr = await fetch('/api/admin/mcp/connections');
+    if (cr.ok) {
+      const d = (await cr.json()) as { connections: McpConn[]; errors: (Omit<McpConn, 'tools' | 'lastUsed' | 'pid'> & { error: string })[] };
+      setConns([
+        ...d.connections,
+        ...d.errors.map((e) => ({ ...e, tools: 0, lastUsed: 0, pid: null })),
+      ]);
     }
   }
   useEffect(() => {
@@ -940,6 +976,44 @@ function McpAdmin() {
           </button>
         )}
       </form>
+      <h4 className="usage-subtitle">Koneksi MCP aktif</h4>
+      <table className="usage-table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Server</th>
+            <th>Status</th>
+            <th>Tool</th>
+            <th>Terakhir dipakai</th>
+          </tr>
+        </thead>
+        <tbody>
+          {conns.map((k) => (
+            <tr key={`${k.userId}:${k.serverId}`}>
+              <td>{k.username}</td>
+              <td>{k.serverName}</td>
+              <td>
+                {k.error ? (
+                  <span className="usage-over" title={k.error}>
+                    gagal
+                  </span>
+                ) : (
+                  <span className="usage-ok">tersambung</span>
+                )}
+              </td>
+              <td>{k.error ? '—' : k.tools}</td>
+              <td>{k.error ? '—' : lalu(k.lastUsed)}</td>
+            </tr>
+          ))}
+          {conns.length === 0 && (
+            <tr>
+              <td colSpan={5} className="usage-empty">
+                Tidak ada koneksi aktif — MCP baru dispawn saat dipakai di chat.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
       <div className="usage-cred-editor">
         <div className="usage-cred-editor-head">
           <strong>Kredensial untuk user</strong>
