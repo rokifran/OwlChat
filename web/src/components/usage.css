@@ -213,7 +213,7 @@
 .usage-cred-editor-row input:focus-visible {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .usage-cred-editor-req {
@@ -282,7 +282,7 @@
 .usage-cred-editor-del:focus-visible {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 @media (max-width: 700px) {
@@ -377,7 +377,7 @@
 .usage-cred-form input[type='password']:focus-visible {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .usage-cred-form-actions {
@@ -407,7 +407,7 @@
 .usage-cred-form-actions button:focus-visible {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .usage-cred-form-actions .usage-cred-save {
@@ -449,7 +449,7 @@
 .usage-mcp li button:focus-visible {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .usage-mono {
@@ -633,7 +633,7 @@
 .usage-dialog-grid input:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .usage-model-search {
@@ -650,7 +650,7 @@
 .usage-model-search:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .usage-model-list {
@@ -820,7 +820,7 @@
 .usage-skill-form textarea:focus-visible {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .usage-skill-hint {
@@ -904,7 +904,7 @@
 .usage-skill-upload:focus-within {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 /* Pesan hasil pasang/upload skill. */

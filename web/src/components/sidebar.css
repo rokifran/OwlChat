@@ -260,6 +260,13 @@
   color: var(--danger) !important;
 }
 
+/* Layar sentuh tidak punya hover — tombol hapus harus selalu terlihat. */
+@media (hover: none) {
+  .sidebar-item-del {
+    color: var(--text-tertiary);
+  }
+}
+
 .sidebar-empty {
   color: var(--text-tertiary);
   font-size: var(--fs-sm);

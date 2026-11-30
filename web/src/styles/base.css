@@ -66,3 +66,30 @@ h3 {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+
+/* Hormati preferensi gerak minimal — matikan animasi/transisi. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Mobile: semua kontrol interaktif minimal 44px (min-height menang atas height). */
+@media (max-width: 767px) {
+  button,
+  [role='button'],
+  input,
+  select,
+  textarea {
+    min-height: var(--touch-target);
+  }
+
+  button,
+  [role='button'] {
+    min-width: var(--touch-target);
+  }
+}

@@ -96,7 +96,7 @@
 
   --text-primary: #2B2A26;
   --text-secondary: #5C5A52;
-  --text-tertiary: #77726A;
+  --text-tertiary: #69645C;
 
   --border-color: #E2DACB;
 
@@ -130,7 +130,7 @@
   --label-teal-soft: rgba(46, 107, 98, 0.14);
   --label-cokelat-soft: rgba(122, 74, 33, 0.14);
 
-  --focus-ring: rgba(192, 90, 60, 0.45);
+  --focus-ring: #A34A2C;
   --selection-bg: rgba(192, 90, 60, 0.22);
 
   --icon-color: #2B2A26;
@@ -167,7 +167,7 @@
 
   --text-primary: #F4EFE6;
   --text-secondary: #B5AFA3;
-  --text-tertiary: #8F897D;
+  --text-tertiary: #9A9488;
 
   --border-color: #3A3832;
 
@@ -201,7 +201,7 @@
   --label-teal-soft: rgba(127, 191, 178, 0.16);
   --label-cokelat-soft: rgba(200, 154, 107, 0.16);
 
-  --focus-ring: rgba(224, 138, 108, 0.5);
+  --focus-ring: #E08A6C;
   --selection-bg: rgba(224, 138, 108, 0.28);
 
   --icon-color: #FFFFFF;

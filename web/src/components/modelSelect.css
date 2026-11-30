@@ -49,6 +49,11 @@
   color: var(--text-tertiary);
 }
 
+.model-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
 .model-search input {
   flex: 1;
   min-width: 0;
@@ -145,9 +150,11 @@
   text-align: center;
 }
 
-/* Mobile: target sentuh lebih besar. */
+/* Mobile: target sentuh lebih besar. Naikkan spesifisitas: .chat-model
+   di chat.css menetapkan min-width:0 dan dimuat belakangan. */
 @media (max-width: 767px) {
-  .model-trigger {
+  .chat-model.model-trigger {
     height: var(--touch-target);
+    min-width: var(--touch-target);
   }
 }

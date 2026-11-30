@@ -595,6 +595,7 @@ a.msg-file .msg-file-icon {
 
 .chat-inputbox:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .chat-input {
@@ -723,7 +724,7 @@ a.msg-file .msg-file-icon {
 .chat-plus-form input:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .chat-plus-actions {
