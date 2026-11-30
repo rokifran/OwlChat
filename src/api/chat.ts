@@ -15,6 +15,7 @@ import { requireAuth } from './middleware.js';
 import { checkQuota, recordUsage } from '../lib/quota.js';
 import { listUserTools, callUserTool } from '../lib/mcpRunner.js';
 import { resolveModel } from '../lib/providers.js';
+import { readAllowedModels } from './models.js';
 
 const chat = new Hono();
 chat.use('*', requireAuth);
@@ -237,6 +238,16 @@ chat.post('/stream', async (c) => {
   }
 
   const model = body.model || config.defaultModel;
+  // Allowlist per user: kalau admin mengeset daftar, model di luar daftar ditolak
+  // di sini (server-side) — filtering di /api/models hanya menyembunyikan di UI.
+  // Admin dikecualikan (pembuat aturan, bukan subjek).
+  const allowed = user.isAdmin ? null : readAllowedModels(user.id);
+  if (allowed && !allowed.includes(model)) {
+    return c.json(
+      { error: `Model ${model} tidak diizinkan untuk akun ini — hubungi admin.` },
+      403
+    );
+  }
   // Routing ke provider: id ber-prefix `<name>/` → provider itu, selain itu default (env).
   const routed = resolveModel(model);
   const provider = routed.provider;

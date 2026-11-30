@@ -11,6 +11,21 @@ models.use('*', requireAuth);
 
 const MAX_FAVORITES = 20;
 
+// Allowlist model per user yang di-set admin. null = semua model diizinkan.
+export function readAllowedModels(userId: number): string[] | null {
+  const row = db
+    .prepare('SELECT allowed_models FROM users WHERE id = ?')
+    .get(userId) as { allowed_models: string | null } | undefined;
+  try {
+    const arr = JSON.parse(row?.allowed_models ?? 'null');
+    return Array.isArray(arr) && arr.length > 0 && arr.every((m) => typeof m === 'string')
+      ? (arr as string[])
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function readFavorites(userId: number): string[] {
   const row = db
     .prepare('SELECT favorite_models FROM users WHERE id = ?')
@@ -64,10 +79,16 @@ models.get('/', async (c) => {
   const sorted = list.includes(config.defaultModel)
     ? [config.defaultModel, ...rest]
     : rest;
+  // Allowlist admin: model di luar daftar tidak dikirim ke UI sama sekali.
+  // Admin dikecualikan — dia pembuat aturan, bukan subjek; tanpa ini dialog
+  // "Set model" milik admin sendiri hanya menampilkan model yang sudah
+  // dia izinkan (self-lock).
+  const allowed = c.get('user').isAdmin ? null : readAllowedModels(c.get('user').id);
+  const visible = allowed ? sorted.filter((m) => allowed.includes(m)) : sorted;
   // Favorit disaring: hanya id yang masih tersedia.
-  const available = new Set(sorted);
+  const available = new Set(visible);
   return c.json({
-    models: sorted,
+    models: visible,
     favorites: readFavorites(c.get('user').id).filter((f) => available.has(f)),
   });
 });

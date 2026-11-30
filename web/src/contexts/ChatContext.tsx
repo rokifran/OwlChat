@@ -148,19 +148,33 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     setPendingFiles((p) => p.filter((f) => f.id !== id));
   }, []);
 
-  useEffect(() => {
+  // Ambil daftar model + favorit. Dipanggil saat login DAN saat window
+  // kembali fokus — perubahan allowlist admin langsung terlihat tanpa reload.
+  const loadModels = useCallback(async () => {
     if (!user) return;
-    fetch('/api/models')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { models?: string[]; favorites?: string[] } | null) => {
-        if (d?.models?.length) {
-          setModels(d.models);
-          setModelState((m) => (m && d.models!.includes(m) ? m : d.models![0]!));
-        }
-        if (d?.favorites) setFavorites(d.favorites);
-      })
-      .catch(() => {});
+    try {
+      const r = await fetch('/api/models');
+      if (!r.ok) return;
+      const d = (await r.json()) as { models?: string[]; favorites?: string[] } | null;
+      if (d?.models?.length) {
+        setModels(d.models);
+        setModelState((m) => (m && d.models!.includes(m) ? m : d.models![0]!));
+      }
+      if (d?.favorites) setFavorites(d.favorites);
+    } catch {
+      /* offline — biarkan list lama */
+    }
   }, [user]);
+
+  useEffect(() => {
+    void loadModels();
+  }, [loadModels]);
+
+  useEffect(() => {
+    const onFocus = () => void loadModels();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [loadModels]);
 
   const setModel = useCallback((m: string) => {
     setModelState(m);

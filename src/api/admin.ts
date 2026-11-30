@@ -17,12 +17,13 @@ interface UserRow {
   is_admin: number;
   is_active: number;
   created_at: string;
+  allowed_models: string | null;
 }
 
 // ---- Manajemen user ----
 admin.get('/users', (c) => {
   const rows = db
-    .prepare('SELECT id, username, is_admin, is_active, created_at FROM users ORDER BY id')
+    .prepare('SELECT id, username, is_admin, is_active, created_at, allowed_models FROM users ORDER BY id')
     .all() as UserRow[];
   const spent = (db.prepare('SELECT user_id, SUM(cost_usd) AS total FROM usage_daily GROUP BY user_id').all() as {
     user_id: number;
@@ -38,6 +39,7 @@ admin.get('/users', (c) => {
       createdAt: u.created_at,
       spentTotalUsd: spentMap.get(u.id) ?? 0,
       limits: limitsFor(u.id),
+      allowedModels: u.allowed_models ? JSON.parse(u.allowed_models) : null,
     })),
   });
 });
@@ -66,9 +68,22 @@ admin.patch('/users/:id', async (c) => {
     | undefined;
   if (!target) return c.json({ error: 'Tidak ditemukan' }, 404);
   const body = await c.req
-    .json<{ isActive?: boolean; password?: string }>()
+    .json<{ isActive?: boolean; password?: string; allowedModels?: string[] | null }>()
     .catch(() => null);
   if (!body) return c.json({ error: 'Body tidak valid' }, 400);
+  if (body.allowedModels !== undefined) {
+    const v = body.allowedModels;
+    if (v === null) {
+      db.prepare('UPDATE users SET allowed_models = NULL WHERE id = ?').run(id);
+    } else if (Array.isArray(v) && v.every((m) => typeof m === 'string')) {
+      db.prepare('UPDATE users SET allowed_models = ? WHERE id = ?').run(
+        JSON.stringify([...new Set(v)]),
+        id
+      );
+    } else {
+      return c.json({ error: 'allowedModels harus array of string atau null' }, 400);
+    }
+  }
   if (body.isActive !== undefined) {
     if (target.is_admin === 1 && !body.isActive) {
       return c.json({ error: 'Akun admin tidak bisa dibekukan' }, 400);

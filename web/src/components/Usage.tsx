@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Shield, Crown, TriangleAlert } from 'lucide-react';
 import './usage.css';
 
@@ -320,6 +320,7 @@ export function AdminView() {
       isActive: boolean;
       spentTotalUsd: number;
       limits: Record<string, number>;
+      allowedModels: string[] | null;
     }[]
   >([]);
   const [name, setName] = useState('');
@@ -330,16 +331,39 @@ export function AdminView() {
   const [dailyV, setDailyV] = useState('');
   const [weeklyV, setWeeklyV] = useState('');
   const [monthlyV, setMonthlyV] = useState('');
+  // Dialog allowlist model — user yang sedang diedit + set id model tercentang.
+  const [modelUser, setModelUser] = useState<{ id: number; username: string } | null>(null);
+  const [modelList, setModelList] = useState<string[] | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  // Pencarian model di dialog allowlist (case-insensitive).
+  const [query, setQuery] = useState('');
 
-  // Escape menutup dialog batas.
+  // Escape menutup dialog batas & allowlist model.
   useEffect(() => {
-    if (!limitUser) return;
+    if (!limitUser && !modelUser) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLimitUser(null);
+      if (e.key === 'Escape') {
+        setLimitUser(null);
+        setModelUser(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [limitUser]);
+  }, [limitUser, modelUser]);
+
+  // Bersihkan pencarian saat dialog ditutup.
+  useEffect(() => {
+    if (!modelUser) setQuery('');
+  }, [modelUser]);
+
+  // Model tercentang selalu paling atas, lalu sisanya sesuai urutan asli —
+  // pola sama dengan favorit di ModelSelect.
+  const filteredModels = useMemo(() => {
+    if (!modelList) return null;
+    const needle = query.trim().toLowerCase();
+    const base = needle ? modelList.filter((m) => m.toLowerCase().includes(needle)) : modelList;
+    return [...base.filter((m) => sel.has(m)), ...base.filter((m) => !sel.has(m))];
+  }, [modelList, query, sel]);
 
   async function load() {
     const r = await fetch('/api/admin/users');
@@ -402,6 +426,29 @@ export function AdminView() {
     void load();
   }
 
+  async function openModels(user: { id: number; username: string; allowedModels: string[] | null }) {
+    setModelUser(user);
+    setSel(new Set(user.allowedModels ?? []));
+    // Daftar model diambil dari /api/models (admin juga user, endpoint sama).
+    if (!modelList) {
+      const r = await fetch('/api/models');
+      setModelList(r.ok ? ((await r.json()) as { models: string[] }).models : []);
+    }
+  }
+
+  async function saveModels(e: React.FormEvent) {
+    e.preventDefault();
+    if (!modelUser) return;
+    // Tanpa centang = hapus allowlist (null → semua model diizinkan).
+    await fetch(`/api/admin/users/${modelUser.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ allowedModels: sel.size > 0 ? [...sel] : null }),
+    });
+    setModelUser(null);
+    void load();
+  }
+
   async function hapus(user: { id: number; username: string }) {
     if (!confirm(`Hapus akun "${user.username}" beserta semua chat & filenya? Tidak bisa dibatalkan.`)) return;
     const r = await fetch(`/api/admin/users/${user.id}`, { method: 'DELETE' });
@@ -431,6 +478,7 @@ export function AdminView() {
             <th>User</th>
             <th>Total biaya</th>
             <th>Batas (H/M/B)</th>
+            <th>Model</th>
             <th>Status</th>
             <th>Aksi</th>
           </tr>
@@ -448,6 +496,9 @@ export function AdminView() {
                 {u.limits.monthly ? `$${u.limits.monthly}` : '–'}
               </td>
               <td>
+                {u.allowedModels ? `${u.allowedModels.length} model` : 'semua'}
+              </td>
+              <td>
                 <span className={u.isActive ? 'usage-ok' : 'usage-over'}>
                   {u.isActive ? 'aktif' : 'bekukan'}
                 </span>
@@ -457,6 +508,7 @@ export function AdminView() {
                   <button onClick={() => void toggle(u)}>{u.isActive ? 'Bekukan' : 'Aktifkan'}</button>
                 )}
                 <button onClick={() => openLimit(u)}>Set batas</button>
+                <button onClick={() => void openModels(u)}>Set model</button>
                 {!u.isAdmin && (
                   <button className="usage-danger" onClick={() => void hapus(u)}>
                     Hapus
@@ -524,6 +576,70 @@ export function AdminView() {
             </p>
             <div className="usage-dialog-actions">
               <button type="button" onClick={() => setLimitUser(null)}>
+                Batal
+              </button>
+              <button type="submit">Simpan</button>
+            </div>
+          </form>
+        </div>
+      )}
+      {modelUser && (
+        <div
+          className="usage-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setModelUser(null);
+          }}
+        >
+          <form className="usage-dialog" onSubmit={saveModels}>
+            <header className="usage-dialog-head">
+              <h4>Model yang diizinkan — {modelUser.username}</h4>
+              <button type="button" className="usage-dialog-close" aria-label="Tutup" onClick={() => setModelUser(null)}>
+                ×
+              </button>
+            </header>
+            <input
+              type="search"
+              className="usage-model-search"
+              placeholder="Cari model…"
+              aria-label="Cari model"
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <div className="usage-model-list" role="group" aria-label="Daftar model">
+              {modelList === null && <p className="usage-model-empty">Memuat daftar model…</p>}
+              {modelList?.length === 0 && (
+                <p className="usage-model-empty">Tidak ada model tersedia (provider belum diset).</p>
+              )}
+              {filteredModels?.map((m) => (
+                <label key={m} className={`usage-model-item${sel.has(m) ? ' usage-model-item-on' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={sel.has(m)}
+                    onChange={() =>
+                      setSel((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(m)) next.delete(m);
+                        else next.add(m);
+                        return next;
+                      })
+                    }
+                  />
+                  {m}
+                </label>
+              ))}
+              {filteredModels !== null &&
+                query.trim() !== '' &&
+                filteredModels.length === 0 && (
+                  <p className="usage-model-empty">Tidak ada model cocok dengan “{query}”.</p>
+                )}
+            </div>
+            <p className="usage-dialog-hint">
+              {sel.size > 0 ? `${sel.size} model dipilih. ` : ''}
+              Tanpa centang → semua model diizinkan. Model di luar daftar disembunyikan dari user dan ditolak di server.
+            </p>
+            <div className="usage-dialog-actions">
+              <button type="button" onClick={() => setModelUser(null)}>
                 Batal
               </button>
               <button type="submit">Simpan</button>
