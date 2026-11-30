@@ -75,11 +75,15 @@ function PasswordForm() {
 }
 
 function UserMcpToggles() {
-  const [servers, setServers] = useState<{ id: number; name: string; enabled: number }[]>([]);
+  const [servers, setServers] = useState<UserMcpServer[]>([]);
+  const [openForm, setOpenForm] = useState<number | null>(null);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+
   async function load() {
     const r = await fetch('/api/mcp');
     if (r.ok) {
-      const d = (await r.json()) as { servers: typeof servers };
+      const d = (await r.json()) as { servers: UserMcpServer[] };
       setServers(d.servers);
     }
   }
@@ -87,8 +91,41 @@ function UserMcpToggles() {
     void load();
   }, []);
 
-  async function toggle(id: number) {
-    await fetch(`/api/mcp/${id}/toggle`, { method: 'POST' });
+  function openCredForm(s: UserMcpServer) {
+    if (openForm === s.id) {
+      setOpenForm(null);
+      setError('');
+      return;
+    }
+    setOpenForm(s.id);
+    setError('');
+    setValues({});
+  }
+
+  async function saveCreds(s: UserMcpServer) {
+    const r = await fetch(`/api/mcp/${s.id}/credentials`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ values }),
+    });
+    if (!r.ok) {
+      const d = (await r.json().catch(() => ({}))) as { error?: string };
+      setError(d.error ?? 'Gagal menyimpan');
+      return;
+    }
+    setOpenForm(null);
+    setValues({});
+    void load();
+  }
+
+  async function toggle(s: UserMcpServer) {
+    setError('');
+    const r = await fetch(`/api/mcp/${s.id}/toggle`, { method: 'POST' });
+    if (!r.ok) {
+      const d = (await r.json().catch(() => ({}))) as { error?: string };
+      setError(d.error ?? 'Gagal');
+      setOpenForm(s.id); // buka form credential biar user langsung bisa isi
+    }
     void load();
   }
 
@@ -96,17 +133,92 @@ function UserMcpToggles() {
     return <p className="usage-empty">Belum ada alat tambahan dari admin.</p>;
   }
   return (
-    <ul className="usage-mcp">
-      {servers.map((s) => (
-        <li key={s.id}>
-          <span>{s.name}</span>
-          <label className="usage-switch">
-            <input type="checkbox" checked={s.enabled === 1} onChange={() => void toggle(s.id)} />
-            <span>{s.enabled ? 'aktif' : 'mati'}</span>
-          </label>
-        </li>
-      ))}
-    </ul>
+    <div>
+      {error && <p className="usage-empty">{error}</p>}
+      <ul className="usage-mcp">
+        {servers.map((s) => (
+          <li key={s.id}>
+            <span>
+              {s.name}
+              {s.credentials.length > 0 && (
+                <small>
+                  {s.lengkap ? '✓ kredensial terisi' : 'kredensial belum lengkap'}
+                </small>
+              )}
+            </span>
+            {s.credentials.length > 0 && (
+              <button onClick={() => openCredForm(s)} className={s.lengkap ? '' : 'usage-cred-needed'}>
+                Kredensial
+              </button>
+            )}
+            <label className="usage-switch">
+              <input
+                type="checkbox"
+                checked={s.enabled === 1}
+                disabled={s.enabled !== 1 && !s.lengkap}
+                onChange={() => void toggle(s)}
+              />
+              <span>{s.enabled ? 'aktif' : 'mati'}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {openForm !== null &&
+        servers
+          .filter((s) => s.id === openForm)
+          .map((s) => (
+            <div key={s.id} className="usage-cred-form" role="group" aria-label={`Kredensial ${s.name}`}>
+              <div className="usage-cred-form-head">
+                <strong>Kredensial {s.name}</strong>
+                <span className={`usage-pill ${s.lengkap ? 'on' : 'off'}`}>
+                  {s.lengkap ? 'lengkap' : 'belum lengkap'}
+                </span>
+              </div>
+              <p className="usage-cred-form-hint">
+                Nilai tersimpan di server untuk akunmu dan tidak ditampilkan lagi setelah disimpan.
+              </p>
+              {s.credentials.map((f) => (
+                <label key={f.key} className="usage-cred-field">
+                  <span className="usage-cred-field-label">
+                    <span className="usage-cred-field-name">
+                      {f.label}
+                      {f.required ? (
+                        <em className="usage-cred-field-req" title="Wajib diisi">*</em>
+                      ) : (
+                        <span className="usage-cred-field-opt">(opsional)</span>
+                      )}
+                    </span>
+                    <code className="usage-mono">{f.key}</code>
+                    {f.terisi && <span className="usage-cred-filled">✓ terisi</span>}
+                  </span>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-required={f.required}
+                    placeholder={f.terisi ? '••••••••  (kosongkan bila tidak diubah)' : 'Tempel nilai di sini'}
+                    onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                  />
+                </label>
+              ))}
+              <div className="usage-cred-form-actions">
+                <button className="usage-cred-save" onClick={() => void saveCreds(s)}>
+                  Simpan
+                </button>
+                <button
+                  className="usage-cred-cancel"
+                  onClick={() => {
+                    setOpenForm(null);
+                    setError('');
+                    setValues({});
+                  }}
+                >
+                  Batal
+                </button>
+              </div>
+            </div>
+          ))}
+    </div>
   );
 }
 
@@ -423,11 +535,26 @@ export function AdminView() {
   );
 }
 
+interface CredentialField {
+  key: string;
+  label: string;
+  required: boolean;
+}
+
 interface McpServer {
   id: number;
   name: string;
   command: string;
+  credentials_json: string;
   enabled_count: number;
+}
+
+interface UserMcpServer {
+  id: number;
+  name: string;
+  enabled: number;
+  credentials: (CredentialField & { terisi: boolean })[];
+  lengkap: boolean;
 }
 
 interface ApiProvider {
@@ -585,6 +712,8 @@ function McpAdmin() {
   const [servers, setServers] = useState<McpServer[]>([]);
   const [name, setName] = useState('');
   const [command, setCommand] = useState('');
+  const [creds, setCreds] = useState<CredentialField[]>([]);
+  const [editing, setEditing] = useState<number | null>(null);
 
   async function load() {
     const r = await fetch('/api/admin/mcp');
@@ -597,22 +726,45 @@ function McpAdmin() {
     void load();
   }, []);
 
-  async function add(e: React.FormEvent) {
-    e.preventDefault();
-    await fetch('/api/admin/mcp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, command }),
-    });
+  function resetForm() {
     setName('');
     setCommand('');
+    setCreds([]);
+    setEditing(null);
+  }
+
+  function startEdit(s: McpServer) {
+    setEditing(s.id);
+    setName(s.name);
+    setCommand(s.command);
+    try {
+      setCreds(JSON.parse(s.credentials_json || '[]') as CredentialField[]);
+    } catch {
+      setCreds([]);
+    }
+  }
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    const url = editing ? `/api/admin/mcp/${editing}` : '/api/admin/mcp';
+    const r = await fetch(url, {
+      method: editing ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, command, credentials: creds }),
+    });
+    if (r.ok) resetForm();
     void load();
   }
 
   async function remove(id: number) {
     if (!confirm('Hapus MCP server ini?')) return;
     await fetch(`/api/admin/mcp/${id}`, { method: 'DELETE' });
+    if (editing === id) resetForm();
     void load();
+  }
+
+  function setCred(i: number, patch: Partial<CredentialField>) {
+    setCreds((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   }
 
   return (
@@ -622,24 +774,36 @@ function McpAdmin() {
           <tr>
             <th>Nama</th>
             <th>Perintah (stdio)</th>
+            <th>Kredensial</th>
             <th>User aktif</th>
             <th>Aksi</th>
           </tr>
         </thead>
         <tbody>
-          {servers.map((s) => (
-            <tr key={s.id}>
-              <td>{s.name}</td>
-              <td className="usage-mono">{s.command}</td>
-              <td>{s.enabled_count}</td>
-              <td className="usage-actions">
-                <button onClick={() => void remove(s.id)}>Hapus</button>
-              </td>
-            </tr>
-          ))}
+          {servers.map((s) => {
+            const n = (() => {
+              try {
+                return (JSON.parse(s.credentials_json || '[]') as CredentialField[]).length;
+              } catch {
+                return 0;
+              }
+            })();
+            return (
+              <tr key={s.id}>
+                <td>{s.name}</td>
+                <td className="usage-mono">{s.command}</td>
+                <td>{n > 0 ? `${n} field` : '-'}</td>
+                <td>{s.enabled_count}</td>
+                <td className="usage-actions">
+                  <button onClick={() => startEdit(s)}>Edit</button>
+                  <button onClick={() => void remove(s.id)}>Hapus</button>
+                </td>
+              </tr>
+            );
+          })}
           {servers.length === 0 && (
             <tr>
-              <td colSpan={4} className="usage-empty">
+              <td colSpan={5} className="usage-empty">
                 Belum ada MCP eksternal.
               </td>
             </tr>
@@ -647,14 +811,69 @@ function McpAdmin() {
         </tbody>
       </table>
       <form className="usage-form" onSubmit={add}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="nama (mis. diagram)" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="nama (mis. github)" />
         <input
           value={command}
           onChange={(e) => setCommand(e.target.value)}
-          placeholder='perintah, mis. uvx openflowkit==1.0.0'
+          placeholder='perintah, mis. npx -y @modelcontextprotocol/server-github'
         />
-        <button disabled={!name || !command}>Daftarkan</button>
+        <button disabled={!name || !command}>{editing ? 'Simpan' : 'Daftarkan'}</button>
+        {editing && (
+          <button type="button" onClick={resetForm}>
+            Batal
+          </button>
+        )}
       </form>
+      <div className="usage-cred-editor">
+        <div className="usage-cred-editor-head">
+          <strong>Kredensial untuk user</strong>
+          <span className="usage-cred-editor-hint">
+            KEY ENV dikirim ke proses MCP; label yang dilihat user. Centang
+            &ldquo;wajib&rdquo; agar user tidak bisa mengaktifkan MCP sebelum mengisinya.
+          </span>
+        </div>
+        {creds.map((c, i) => (
+          <div key={i} className="usage-cred-editor-row">
+            <input
+              value={c.key}
+              onChange={(e) => setCred(i, { key: e.target.value })}
+              placeholder="KEY ENV, mis. GITHUB_PERSONAL_ACCESS_TOKEN"
+              aria-label={`KEY ENV kredensial ${i + 1}`}
+              spellCheck={false}
+              autoComplete="off"
+            />
+            <input
+              value={c.label}
+              onChange={(e) => setCred(i, { label: e.target.value })}
+              placeholder="Label, mis. GitHub Token"
+              aria-label={`Label tampilan kredensial ${i + 1}`}
+            />
+            <label className="usage-cred-editor-req" title="User harus mengisi sebelum bisa mengaktifkan MCP">
+              <input
+                type="checkbox"
+                checked={c.required}
+                onChange={(e) => setCred(i, { required: e.target.checked })}
+              />
+              wajib
+            </label>
+            <button
+              type="button"
+              className="usage-cred-editor-del"
+              onClick={() => setCreds((cs) => cs.filter((_, j) => j !== i))}
+              aria-label={`Hapus kredensial ${c.label || c.key || i + 1}`}
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          className="usage-cred-editor-add"
+          onClick={() => setCreds((cs) => [...cs, { key: '', label: '', required: true }])}
+        >
+          + Tambah kredensial
+        </button>
+      </div>
     </>
   );
 }

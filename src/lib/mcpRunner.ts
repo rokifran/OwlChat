@@ -59,6 +59,11 @@ async function getEntry(key: string, userId: number): Promise<Entry | null> {
 
   const { cmd, args } = parseCommand(row.command);
   const extraEnv = JSON.parse(row.env_json) as Record<string, string>;
+  // Credential per user (user_mcp.env_json) menimpa env server.
+  const userEnvRow = db
+    .prepare('SELECT env_json FROM user_mcp WHERE user_id = ? AND mcp_server_id = ?')
+    .get(userId, serverId) as { env_json?: string } | undefined;
+  const userEnv = JSON.parse(userEnvRow?.env_json || '{}') as Record<string, string>;
   const transport = new StdioClientTransport({
     command: cmd,
     args,
@@ -66,6 +71,7 @@ async function getEntry(key: string, userId: number): Promise<Entry | null> {
     env: {
       ...process.env,
       ...extraEnv,
+      ...userEnv,
       OWLCHAT_USER_DATA_DIR: userDataDir(userId),
     } as Record<string, string>,
     stderr: 'inherit',
@@ -132,6 +138,17 @@ export async function callUserTool(
     .map((p) => p.text)
     .join('\n')
     .slice(0, 30_000);
+}
+
+// Hapus klien ter-cache untuk (server, user) — dipanggil saat user mengganti
+// credential supaya proses berikutnya di-spawn dengan env baru.
+export function dropClient(serverId: number, userId: number): void {
+  const key = `${serverId}:${userId}`;
+  const entry = clients.get(key);
+  if (!entry) return;
+  void entry.client.close().catch(() => {});
+  entry.child?.kill();
+  clients.delete(key);
 }
 
 export function stopAllMcp(): void {
