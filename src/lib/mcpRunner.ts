@@ -78,7 +78,7 @@ async function getEntry(key: string, userId: number): Promise<Entry | null> {
     } as Record<string, string>,
     stderr: 'inherit',
   });
-  const client = new Client({ name: 'owlchat', version: '0.1.0' });
+  const client = new Client({ name: 'owlchat', version: '1.0.0' });
   let res;
   try {
     await client.connect(transport);

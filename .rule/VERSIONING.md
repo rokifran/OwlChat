@@ -5,9 +5,8 @@ OwlChat versions follow the scheme used in [Parasti](https://github.com/rokifran
 [Semantic Versioning 2.0.0](https://semver.org/) with a `v` prefix —
 **`vMAJOR.MINOR.PATCH`** (for example `v1.2.3`).
 
-The project is currently pre-1.0 (`0.1.0`): the API and schema may still shift.
-The first stable release will be tagged `v1.0.0`; until then, 0.x tags follow the
-same bump rules below.
+The first stable release is `v1.0.0`. From here on, MAJOR bumps signal
+breaking changes to existing deployments.
 
 ```
 v1.2.3

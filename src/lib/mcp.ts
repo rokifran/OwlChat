@@ -32,7 +32,7 @@ async function start(): Promise<Client> {
     // search) — SDK default menyaring env.
     env: { ...process.env, ...searchEnv() } as Record<string, string>,
   });
-  client = new Client({ name: 'owlchat', version: '0.1.0' });
+  client = new Client({ name: 'owlchat', version: '1.0.0' });
   child = (transport as unknown as { _process?: ChildProcess })._process ?? null;
   await client.connect(transport);
   return client;
