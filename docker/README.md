@@ -59,6 +59,6 @@ Simpan salinan di luar VPS (mis. rsync ke NAS / layanan storage).
 | ROUTER_API_KEY | ✅ | — | Key 9Router |
 | ROUTER_BASE_URL | — | https://router-lxc.rokifran.me/v1 | Jangan hardcode di kode |
 | DEFAULT_MODEL | — | kerja-utama | |
-| SEARXNG_URL | — | https://search.rokifran.me | |
+| SEARXNG_URL | — | https://search.rokifran.me | Fallback env; config utama di Dashboard Admin → Mesin pencari web |
 | DATA_DIR | — | ./data | SQLite + uploads |
 | ADMIN_USERNAME | — | admin | |

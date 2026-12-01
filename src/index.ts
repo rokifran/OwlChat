@@ -18,6 +18,7 @@ import { adminMcp, userMcp } from './api/mcpServers.js';
 import { adminSkills, userSkills, syncSkillDirs } from './api/skills.js';
 import { models, usage } from './api/models.js';
 import { providers } from './api/providers.js';
+import { searchConfigApi } from './api/search.js';
 import { syncPrices } from './lib/priceSync.js';
 
 migrate();
@@ -79,6 +80,7 @@ app.route('/api/skills', userSkills);
 app.route('/api/models', models);
 app.route('/api/usage', usage);
 app.route('/api/admin/providers', providers);
+app.route('/api/admin/search', searchConfigApi);
 
 app.get('/api/health', (c) => c.json({ ok: true }));
 
