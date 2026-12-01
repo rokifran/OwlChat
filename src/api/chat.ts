@@ -305,10 +305,18 @@ chat.post('/stream', async (c) => {
   // Tool bawaan + MCP eksternal yang diaktifkan user. Nama bentrok → diberi prefix.
   const tools: { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }[] = [];
   const toolRouting = new Map<string, { source: string; name: string }>();
+  // Memori jangka panjang per user: nonaktif → tool + panduan tidak disuntik.
+  const memRow = db
+    .prepare('SELECT memory_enabled FROM users WHERE id = ?')
+    .get(user.id) as { memory_enabled: number } | undefined;
+  const memOn = (memRow?.memory_enabled ?? 1) === 1;
   try {
     const mcpTools = await listUserTools(user.id);
     const seen = new Set<string>();
     for (const t of mcpTools) {
+      if (!memOn && t.source === 'builtin' && (t.name === 'simpan_memori' || t.name === 'ingat')) {
+        continue;
+      }
       let exposed = t.name;
       if (seen.has(exposed)) exposed = `mcp${t.source}_${t.name}`;
       seen.add(exposed);
@@ -370,6 +378,12 @@ chat.post('/stream', async (c) => {
     'Untuk DIAGRAM/FLOWCHART: gunakan tool buat_diagram (kode mermaid, tanpa fence) untuk menyimpan file .mmd, DAN sertakan kode mermaid dalam code block ```mermaid pada jawabanmu — keduanya otomatis dirender sebagai gambar di aplikasi, jangan hanya menulis ASCII art. ATURAN LABEL MERMAID: jangan pakai karakter [ ] ( ) { } | ; di dalam label node. Bila label mengandung karakter tersebut atau spasi berlebih, bungkus dengan tanda kutip ganda, contoh: A["E[j] > A[j+1]?"] — label tanpa perlindungan membuat diagram gagal dirender.',
     'PENTING untuk MENGUBAH file diagram (.mmd/.md) yang sudah ada: perubahan HANYA tersimpan bila kamu memanggil tool buat_diagram lagi dengan path file tersebut. Mengubah atau menulis code block mermaid di jawaban TIDAK PERNAH mengubah file — jangan pernah mengaku file sudah diubah tanpa memanggil tool-nya.',
     'Untuk LOGO/IKON/GAMBAR VECTOR: gunakan tool buat_svg — tulis kode SVG utuh satu file (wajib xmlns="http://www.w3.org/2000/svg" dan viewBox), disimpan sebagai file .svg yang langsung tampil sebagai gambar di chat dan panel pratinjau. Font generic (Arial, sans-serif), semua resource inline, tanpa <script> atau <foreignObject>. Untuk mengubah file .svg yang sudah ada: op "baca" dulu lalu "simpan" ulang dengan path yang sama.',
+    ...(memOn
+      ? [
+          'MEMORI JANGKA PANJANG: bila user menyebut fakta penting tentang dirinya (preferensi, proyek, keputusan, info pribadi), panggil tool simpan_memori — SATU fakta atomik per panggilan (kind fakta/preferensi/keputusan/insight; isi entities berupa nama orang/proyek yang disebut; tags berupa kata kunci + sinonim dalam bahasa lain, mis. "belajar, learning, study").',
+          'Sebelum menjawab pertanyaan tentang user, preferensinya, proyeknya, atau konteks percakapan sebelumnya, panggil tool ingat dulu dengan query kata kuncinya; bila hasilnya kosong, katakan belum ada catatan tentang itu.',
+        ]
+      : []),
   ];
   if (chatFiles.length > 0) {
     systemParts.push(

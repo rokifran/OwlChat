@@ -122,3 +122,22 @@ usage.get('/', (c) => {
     blocked: check.blocked,
   });
 });
+
+// Memori jangka panjang: status + toggle per user (default aktif via kolom 1).
+usage.get('/memori', (c) => {
+  const userId = c.get('user').id;
+  const row = db
+    .prepare('SELECT memory_enabled FROM users WHERE id = ?')
+    .get(userId) as { memory_enabled: number } | undefined;
+  return c.json({ enabled: (row?.memory_enabled ?? 1) === 1 });
+});
+
+usage.post('/memori/toggle', (c) => {
+  const userId = c.get('user').id;
+  const row = db
+    .prepare('SELECT memory_enabled FROM users WHERE id = ?')
+    .get(userId) as { memory_enabled: number } | undefined;
+  const next = (row?.memory_enabled ?? 1) === 1 ? 0 : 1;
+  db.prepare('UPDATE users SET memory_enabled = ? WHERE id = ?').run(next, userId);
+  return c.json({ enabled: next === 1 });
+});

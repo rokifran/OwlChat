@@ -138,7 +138,7 @@ export async function callUserTool(
     const { callMcpTool } = await import('./mcp.js');
     // Suntik folder user per panggilan (server shared, env per-user tak bisa).
     // Override args model — Node sumber kebenarannya.
-    return callMcpTool(name, { ...args, cwd: userFilesDir(userId) });
+    return callMcpTool(name, { ...args, cwd: userFilesDir(userId), data_dir: userDataDir(userId) });
   }
   const entry = await getEntry(source, userId);
   if (!entry) throw new Error(`MCP server ${source} tidak tersedia`);

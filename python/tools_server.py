@@ -20,6 +20,7 @@ from tools.code_run import CODE_TOOL, handle_code_run
 from tools.documents import DOCS_TOOL, handle_documents
 from tools.diagrams import DIAGRAM_TOOL, handle_diagrams
 from tools.markdown import MD_TOOL, handle_markdown
+from tools.memory import MEMORY_TOOL, RECALL_TOOL, handle_memory, handle_recall
 from tools.search import SEARCH_TOOL, handle_search
 from tools.skills import SKILL_READ_TOOL, handle_skills
 from tools.spreadsheet import XLSX_TOOL, handle_spreadsheet
@@ -30,7 +31,7 @@ MAX_OUTPUT = 60_000  # karakter yang dikembalikan ke LLM
 
 app = Server("owlchat-tools")
 
-TOOLS: list[Tool] = [DOCS_TOOL, MD_TOOL, XLSX_TOOL, SEARCH_TOOL, DIAGRAM_TOOL, SVG_TOOL, READ_TOOL, SKILL_READ_TOOL, CODE_TOOL]
+TOOLS: list[Tool] = [DOCS_TOOL, MD_TOOL, XLSX_TOOL, SEARCH_TOOL, DIAGRAM_TOOL, SVG_TOOL, READ_TOOL, SKILL_READ_TOOL, CODE_TOOL, MEMORY_TOOL, RECALL_TOOL]
 
 HANDLERS = {
     "modifikasi_dokumen": handle_documents,
@@ -42,6 +43,8 @@ HANDLERS = {
     "baca_url": handle_read,
     "baca_skill": handle_skills,
     "jalankan_kode": handle_code_run,
+    "simpan_memori": handle_memory,
+    "ingat": handle_recall,
 }
 
 
