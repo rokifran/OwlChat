@@ -438,25 +438,49 @@ chat.post('/stream', async (c) => {
     let continuations = 0;
     let summarizeAsked = false;
 
-    for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {      const upstream = await fetch(`${provider.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(provider.apiKey
-            ? { Authorization: `Bearer ${provider.apiKey}` }
-            : {}),
-        },
-        body: JSON.stringify({
-          model: upstreamModel,
-          messages,
-          ...(tools.length > 0 ? { tools } : {}),
-          ...(effortActive ? { reasoning_effort: effortActive } : {}),
-          stream: true,
-          stream_options: { include_usage: true },
-        }),
-      });
+    for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
+      // ponytail: retry hanya untuk kegagalan saat CONNECT (fetch lempar atau
+      // respons HTTP gagal). Kegagalan di tengah stream tidak di-retry — delta
+      // sebagian sudah terkirim ke klien, duplikat tak terhindarkan. Upgrade:
+      // bila provider sering putus mid-stream, kirim event resume + offset.
+      let upstream: Response | null = null;
+      let lastError = 'tidak diketahui';
+      for (let attempt = 0; attempt < 2 && !upstream; attempt++) {
+        try {
+          const r = await fetch(`${provider.baseUrl}/chat/completions`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(provider.apiKey
+                ? { Authorization: `Bearer ${provider.apiKey}` }
+                : {}),
+            },
+            body: JSON.stringify({
+              model: upstreamModel,
+              messages,
+              ...(tools.length > 0 ? { tools } : {}),
+              ...(effortActive ? { reasoning_effort: effortActive } : {}),
+              stream: true,
+              stream_options: { include_usage: true },
+            }),
+          });
+          // 400 + effort di iterasi pertama: kemungkinan reasoning_effort
+          // tidak didukung — serahkan ke fallback effort, jangan dibuang.
+          if (r.ok || (effortActive && iteration === 0 && r.status === 400)) {
+            upstream = r;
+            break;
+          }
+          lastError = `status ${r.status}`;
+          console.error(
+            `router error ${r.status} (percobaan ${attempt + 1}/2): ${(await r.text().catch(() => '')).slice(0, 500)}`
+          );
+        } catch (err) {
+          lastError = err instanceof Error ? err.message : String(err);
+          console.error(`router fetch gagal (percobaan ${attempt + 1}/2):`, err);
+        }
+      }
 
-      if (!upstream.ok && effortActive && iteration === 0 && upstream.status === 400) {
+      if (upstream && !upstream.ok && effortActive && iteration === 0 && upstream.status === 400) {
         // Kemungkinan besar reasoning_effort tidak didukung model ini.
         effortActive = null;
         console.warn('reasoning_effort ditolak provider — lanjut tanpa effort');
@@ -464,14 +488,11 @@ chat.post('/stream', async (c) => {
         continue;
       }
 
-      if (!upstream.ok || !upstream.body) {
-        const detail = await upstream.text().catch(() => '');
-        console.error(`router error ${upstream.status}: ${detail.slice(0, 500)}`);
-        await s.writeSSE({
-          event: 'error',
-          data: JSON.stringify({ error: `Provider error (${upstream.status})` }),
-        });
-        return;
+      // Gagal connect dua kali → lempar, bukan return diam: catch di bawah
+      // menyimpan hasil parsial (tool/teks yang sudah jalan) + memberi tahu
+      // user lewat event error.
+      if (!upstream || !upstream.body) {
+        throw new Error(`Provider error (${lastError})`);
       }
 
       const reader = upstream.body.getReader();
@@ -759,34 +780,38 @@ chat.post('/stream', async (c) => {
      // Jaring pengaman: error di tengah stream (upstream putus, dsb.) tidak
      // boleh membuang kerja parsial — simpan pesan + jejak tool + file, lalu
      // beri tahu user apa yang terjadi dan bahwa pekerjaan sebagian tersimpan.
-     console.error('chat stream error:', err);
-     try {
-       const lastId = db
-         .prepare(
-           "INSERT INTO messages (chat_id, role, content, model, usage_json, tool_calls_json, thinking) VALUES (?, 'assistant', ?, ?, ?, ?, ?)"
-         )
-         .run(
-           row.id,
-           full,
-           actualModel,
-           JSON.stringify(allUsage),
-           toolTrace.length ? JSON.stringify(toolTrace) : null,
-           thinkingText || null
-         );
-       const partialAttached = createdFiles.filter(
-         (f, i, arr) =>
-           !f.consumed &&
-           !arr.some((x, j) => j < i && (x.id === f.id || path.resolve(x.abs) === path.resolve(f.abs)))
-       );
-       if (partialAttached.length > 0) {
-         db.prepare('UPDATE messages SET file_ids = ? WHERE id = ?').run(
-           JSON.stringify(partialAttached.map((f) => f.id)),
-           Number(lastId.lastInsertRowid)
-         );
-       }
-     } catch (dbErr) {
-       console.error('gagal menyimpan hasil parsial:', dbErr);
-     }
+      console.error('chat stream error:', err);
+      try {
+        // Turn tanpa hasil apa pun (gagal sejak connect pertama) jangan
+        // disimpan sebagai pesan hantu kosong di riwayat.
+        if (full || thinkingText || toolTrace.length > 0) {
+          const lastId = db
+            .prepare(
+              "INSERT INTO messages (chat_id, role, content, model, usage_json, tool_calls_json, thinking) VALUES (?, 'assistant', ?, ?, ?, ?, ?)"
+            )
+            .run(
+              row.id,
+              full,
+              actualModel,
+              JSON.stringify(allUsage),
+              toolTrace.length ? JSON.stringify(toolTrace) : null,
+              thinkingText || null
+            );
+          const partialAttached = createdFiles.filter(
+            (f, i, arr) =>
+              !f.consumed &&
+              !arr.some((x, j) => j < i && (x.id === f.id || path.resolve(x.abs) === path.resolve(f.abs)))
+          );
+          if (partialAttached.length > 0) {
+            db.prepare('UPDATE messages SET file_ids = ? WHERE id = ?').run(
+              JSON.stringify(partialAttached.map((f) => f.id)),
+              Number(lastId.lastInsertRowid)
+            );
+          }
+        }
+      } catch (dbErr) {
+        console.error('gagal menyimpan hasil parsial:', dbErr);
+      }
      await s.writeSSE({
        event: 'error',
        data: JSON.stringify({

@@ -365,6 +365,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         const stepBuf: ToolStep[] = [];
         let doneTrace: ChatMessage['toolCalls'] = null;
         let doneThinking: string | null = null;
+        // Server mengirim event 'error' (upstream putus, provider error) dengan
+        // instruksi pemulihan — tanpa ini kegagalan senyap: chat tampak "putus".
+        let streamError: string | null = null;
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -392,8 +395,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               doneFiles = (data.files as PreviewFile[]) ?? [];
               doneTrace = (data.toolTrace as ChatMessage['toolCalls']) ?? null;
               doneThinking = (data.thinking as string | null) ?? null;
+            } else if (event === 'error') {
+              streamError = (data.error as string) ?? 'Kesalahan tak dikenal';
             }
           }
+        }
+        if (streamError) {
+          full = full ? `${full}\n\n⚠️ ${streamError}` : `⚠️ ${streamError}`;
+        } else if (!full.trim()) {
+          // Stream selesai tanpa teks DAN tanpa event error (server mati,
+          // proxy timeout) — jangan tinggalkan bubble kosong yang tak terlihat.
+          full = '⚠️ Stream berakhir tanpa jawaban — kirim "lanjutkan" untuk menyambung.';
         }
         setMessages((m) => [
           ...m,
@@ -413,6 +425,21 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         else void refreshChats();
         // Buka pratinjau otomatis kalau tool menghasilkan file.
         if (doneFiles.length > 0) setPreviewFile(doneFiles[0]!);
+      } catch {
+        // fetch/reader lempar (jaringan putus di sisi klien) — tanpa catch,
+        // send() gagal senyap dan user tidak tahu harus menyambung.
+        setMessages((m) => [
+          ...m,
+          {
+            id: -Date.now() - 2,
+            role: 'assistant',
+            content:
+              '⚠️ Sambungan ke server terputus — pekerjaan sebagian tersimpan, kirim "lanjutkan" untuk menyambung.',
+            model: null,
+            usage: null,
+            createdAt: new Date().toISOString(),
+          },
+        ]);
       } finally {
         setStream({
           streaming: false,
