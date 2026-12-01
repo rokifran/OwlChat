@@ -15,7 +15,7 @@ services:
       - AUTH_SECRET=${AUTH_SECRET:?wajib diisi di .env}
       - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:?wajib diisi di .env}
-      - ROUTER_BASE_URL=${ROUTER_BASE_URL:-https://router-lxc.rokifran.me/v1}
+      - ROUTER_BASE_URL=${ROUTER_BASE_URL:-https://llm.example.com/v1}
       - ROUTER_API_KEY=${ROUTER_API_KEY:?wajib diisi di .env}
       - DEFAULT_MODEL=${DEFAULT_MODEL:-kerja-utama}
-      - SEARXNG_URL=${SEARXNG_URL:-https://search.rokifran.me}
+      - SEARXNG_URL=${SEARXNG_URL:-https://search.example.com}

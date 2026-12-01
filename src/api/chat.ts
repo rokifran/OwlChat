@@ -1,4 +1,4 @@
-// POST /api/chat/stream — agent loop SSE ke 9Router.
+// POST /api/chat/stream — agent loop SSE ke LLM provider.
 // - stream_options.include_usage → usage + nama model asli di chunk terakhir.
 // - Tool bawaan via MCP (python/tools_server.py); LLM meminta tool → Node
 //   eksekusi → hasil dikirim kembali → lanjut sampai jawaban final.
@@ -224,7 +224,7 @@ chat.post('/stream', async (c) => {
     .get(body.chatId, user.id) as ChatRow | undefined;
   if (!row) return c.json({ error: 'Tidak ditemukan' }, 404);
 
-  // Pintu kuota: cek SEBELUM request dikirim ke 9Router.
+  // Pintu kuota: cek SEBELUM request dikirim ke LLM provider.
   const quota = checkQuota(user.id);
   if (!quota.ok) {
     return c.json(

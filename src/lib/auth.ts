@@ -1,4 +1,4 @@
-// Auth pola Parasti: PBKDF2 password, bearer token HMAC-sha256 24 jam,
+// Auth pola dasar: PBKDF2 password, bearer token HMAC-sha256 24 jam,
 // rate-limit login per IP.
 import * as crypto from 'node:crypto';
 

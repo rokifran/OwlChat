@@ -1,6 +1,6 @@
 # Rencana Kerja: OwlChat (nama kerja)
 
-Referensi desain: `../specs/2026-11-28-owlchat-design.md` (disetujui Roki, 2026-11-28)
+Referensi desain: `../specs/2026-11-28-owlchat-design.md` (disetujui pemilik, 2026-11-28)
 Lokasi repo: `/mnt/Shared/Project/owlchat/`
 Aturan umum: setiap fase harus lulus kriteria terima sebelum lanjut. Commit kecil per langkah.
 
@@ -14,22 +14,22 @@ Aturan umum: setiap fase harus lulus kriteria terima sebelum lanjut. Commit keci
   src/            (Hono: api/, mcp/, lib/)
   web/            (React+Vite: components/, contexts/, styles/)
   python/         (MCP server bawaan: tools_server.py, tools/)
-  migrations/     (SQL SQLite, append-only — pola Parasti)
+  migrations/     (SQL SQLite, append-only — pola dasar)
   docker/         (Dockerfile, compose.yaml, Caddyfile tidak perlu — pakai Cloudflare)
   ```
-- [ ] `tokens.css` disalin dari Parasti + `fonts.css` (Comfortaa .woff2 dibundel).
+- [ ] `tokens.css` disalin dari design system + `fonts.css` (Comfortaa .woff2 dibundel).
 - [ ] CI ringan (opsional): typecheck + lint.
 
 **Terima:** `pnpm dev` menjalankan Hono :3000 yang menyajikan halaman React kosong bertema OwlChat; `pnpm typecheck` bersih.
 
-## Fase 1 — Auth + chat streaming ke 9Router (± hari 2–4)
+## Fase 1 — Auth + chat streaming ke LLM provider (± hari 2–4)
 
 - [ ] SQLite (better-sqlite3) + migrasi: `users`, `chats`, `messages`.
-- [ ] Auth pola Parasti: PBKDF2 password, bearer token HMAC 24 jam, rate-limit login, admin seed dari env.
+- [ ] Auth pola dasar: PBKDF2 password, bearer token HMAC 24 jam, rate-limit login, admin seed dari env.
 - [ ] Endpoint: `POST /api/auth/login|register(admin)`, `GET /api/auth/me`, CRUD `/api/chats`.
-- [ ] `POST /api/chat/stream` (SSE): proxy ke 9Router `chat/completions` dengan `stream_options.include_usage`; base URL + key via env (`ROUTER_BASE_URL`, `ROUTER_API_KEY`).
+- [ ] `POST /api/chat/stream` (SSE): proxy ke LLM provider `chat/completions` dengan `stream_options.include_usage`; base URL + key via env (`ROUTER_BASE_URL`, `ROUTER_API_KEY`).
 - [ ] Frontend: login, layout utama (sidebar riwayat + area chat + input), render streaming, tampilkan `usage`/model asli di footer pesan (data sudah ada, UI kecil saja).
-- [ ] Default model dari env (`DEFAULT_MODEL=kerja-utama`); daftar model via `GET /v1/models` 9Router.
+- [ ] Default model dari env (`DEFAULT_MODEL=kerja-utama`); daftar model via `GET /v1/models` LLM provider.
 
 **Terima:** login → chat baru → jawaban streaming tampil; refresh browser, riwayat tetap ada; cURL memverifikasi chunk terakhir membawa `usage` + nama model asli (sudah terbukti 2026-11-28).
 
@@ -46,7 +46,7 @@ Aturan umum: setiap fase harus lulus kriteria terima sebelum lanjut. Commit keci
 
 - [ ] Migrasi: `model_prices` (model, input/output per juta token), `usage_daily` (user, tanggal, token in/out, biaya, model), `quota_limits` (user, periode, batas USD).
 - [ ] Setiap respons (termasuk streaming) dicatat: token × harga model asli → agregat hari/minggu/bulan (timezone Asia/Jakarta).
-- [ ] Pintu kuota: cek sebelum request dikirim ke 9Router; ≥100% → 402 dengan pesan jelas; 80% → kirim `X-Quota-Warning` → UI tampilkan banner kuning (`--warning`).
+- [ ] Pintu kuota: cek sebelum request dikirim ke LLM provider; ≥100% → 402 dengan pesan jelas; 80% → kirim `X-Quota-Warning` → UI tampilkan banner kuning (`--warning`).
 - [ ] Dashboard admin: statistik pemakaian per user (uang, per periode), set/ubah batas, bekukan user.
 - [ ] Halaman "pemakaianku" untuk user biasa.
 - [ ] Test unit: parsing `usage`, agregasi periode, cek kuota (boundary 79/80/100%).
@@ -85,21 +85,21 @@ Aturan umum: setiap fase harus lulus kriteria terima sebelum lanjut. Commit keci
 ## Fase 7 — Polesan UI + dark mode (± hari 1–2)
 
 - [ ] Mode gelap (`data-theme="dark"`, ikuti `prefers-color-scheme`, tersimpan per browser).
-- [ ] Responsive mobile (breakpoint Parasti 767/900px), target sentuh 44px, focus ring token.
+- [ ] Responsive mobile (breakpoint design system 767/900px), target sentuh 44px, focus ring token.
 - [ ] Halaman pengaturan user (ganti password, toggle MCP, lihat kuota).
 - [ ] Placeholder branding (nama OwlChat, logo sementara) di sidebar/login.
 
-**Terima:** checklist kontras design-system Parasti lolos untuk semua teks baru; layar HP nyaman dipakai.
+**Terima:** checklist kontras design system lolos untuk semua teks baru; layar HP nyaman dipakai.
 
 ## Fase 8 — Docker + deploy ke VPS (± hari 1–2)
 
 - [ ] Dockerfile multi-stage (build web → image runtime: Node 22 slim + Python 3.12 + dependency Python terpasang + uv cache OpenFlowKit pinned; tidak ada unduhan runtime).
 - [ ] `compose.yaml`: service app + volume `data/`; healthcheck; restart unless-stopped; swap 2 GB di host.
-- [ ] Cloudflare: subdomain `chat.rokifran.me` → tunnel ke container (pola yang sama dengan router-lxc).
-- [ ] Env produksi: `ROUTER_BASE_URL`, `ROUTER_API_KEY` (key testing Roki), `SEARXNG_URL`, `AUTH_*`, `DEFAULT_MODEL`.
+- [ ] Cloudflare: subdomain `chat.example.com` → tunnel ke container (pola yang sama dengan layanan tunnel lain).
+- [ ] Env produksi: `ROUTER_BASE_URL`, `ROUTER_API_KEY` (key testing pemilik), `SEARXNG_URL`, `AUTH_*`, `DEFAULT_MODEL`.
 - [ ] Runbook singkat di README: update (`docker compose pull && up -d`), backup (`sqlite3 .backup` + `data/files/`), rotasi API key.
 
-**Terima:** akses `https://chat.rokifran.me` dari HP di luar rumah; login keluarga; satu siklus update + backup diulang tanpa error.
+**Terima:** akses `https://chat.example.com` dari HP di luar rumah; login keluarga; satu siklus update + backup diulang tanpa error.
 
 ---
 
@@ -107,7 +107,7 @@ Aturan umum: setiap fase harus lulus kriteria terima sebelum lanjut. Commit keci
 
 ---
 
-## Jadwal dipercepat (persetujuan Roki, 2026-11-28): target 7–10 hari kerja, maksimum 2 minggu
+## Jadwal dipercepat (persetujuan pemilik, 2026-11-28): target 7–10 hari kerja, maksimum 2 minggu
 
 Prinsip: fase 0→1 berurutan (fondasi), fase 2+3 digabung jadi satu gelombang,
 fase 7 dipangkas habis, fase 6 dipersempit. Yang ditunda masuk v1.1, bukan dibatalkan.
@@ -120,7 +120,7 @@ fase 7 dipangkas habis, fase 6 dipersempit. Yang ditunda masuk v1.1, bukan dibat
 | 5–7 | Fase 4: MCP Python + tool dokumen + panel pratinjau (fase terbesar, tidak dipotong) |
 | 8 | Fase 5: SearXNG + sitasi |
 | 9 | Fase 6 dipersempit: hanya OpenFlowKit + toggle MCP sederhana + isolasi per user |
-| 10 | Fase 8: Docker + deploy `chat.rokifran.me` |
+| 10 | Fase 8: Docker + deploy `chat.example.com` |
 
 **Ditunda ke v1.1 (setelah launch):**
 - Dark mode lengkap (tokens gelap sudah ada di `tokens.css`, aktivasinya trivial — kalau sisa waktu, dikerjakan di hari 10)
@@ -139,6 +139,6 @@ pemeriksaan.
 | Risiko | Mitigasi |
 |---|---|
 | Model combo kadang tidak stabil untuk tool calling | Fallback: kalau `tool_calls` gagal, ulang sekali dengan model eksplisit dari daftar kurasi admin |
-| Prompt 9Router menambah token besar (7388 di tes) | Perhitungan kuota memakai `usage` asli — bukan estimasi lokal — jadi tetap akurat |
-| VPS KVM 9Router masih 401 | Tidak memblokir: base URL via env, arahkan ke router-lxc sampai KVM beres |
+| Prompt LLM provider menambah token besar (7388 di tes) | Perhitungan kuota memakai `usage` asli — bukan estimasi lokal — jadi tetap akurat |
+| VPS KVM LLM provider masih 401 | Tidak memblokir: base URL via env, arahkan ke endpoint aktif sampai KVM beres |
 | uvx butuh jaringan saat runtime | Semua dependency Python + uv cache dibundel saat build image |

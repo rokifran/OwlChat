@@ -8,12 +8,12 @@ d = tempfile.mkdtemp(prefix="owlchat-memtest")
 
 # 1) simpan → ingat roundtrip (trigram substring match, di tengah kalimat)
 r = json.loads(handle_memory({"data_dir": d, "op": "simpan",
-    "content": "Roki suka kopi susu tanpa gula", "kind": "preferensi",
-    "entities": "Roki", "tags": "kopi, coffee, beverage"}))
+    "content": "pemilik suka kopi susu tanpa gula", "kind": "preferensi",
+    "entities": "pemilik", "tags": "kopi, coffee, beverage"}))
 assert r["hasil"] == "tersimpan" and isinstance(r["id"], int), r
 r = json.loads(handle_recall({"data_dir": d, "query": "kopi"}))
 assert len(r) == 1 and "kopi susu" in r[0]["content"], r
-assert r[0]["kind"] == "preferensi" and r[0]["entities"] == "Roki", r
+assert r[0]["kind"] == "preferensi" and r[0]["entities"] == "pemilik", r
 
 # 1b) query multi-kata non-kontigu: tiap term dicari terpisah (OR + bm25)
 r = json.loads(handle_recall({"data_dir": d, "query": "kopi favorit"}))
@@ -25,7 +25,7 @@ assert r == [], r  # tak ada term yang cocok → memang kosong
 
 # 2) dedup: konten identik → tidak ditulis ulang
 r = json.loads(handle_memory({"data_dir": d, "op": "simpan",
-    "content": "Roki suka kopi susu tanpa gula"}))
+    "content": "pemilik suka kopi susu tanpa gula"}))
 assert r["hasil"] == "sudah ada", r
 
 # 3) filter kind di recall FTS

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # QA lokal OwlChat — jalankan sebelum push.
 # Pemakaian: bash scripts/qa.sh          (tanpa LLM — cepat, ±1 menit)
-#            RUN_LLM=1 bash scripts/qa.sh (termasuk uji streaming ke 9Router)
+#            RUN_LLM=1 bash scripts/qa.sh (termasuk uji streaming ke LLM provider)
 #            RUN_DOCKER=1 bash scripts/qa.sh (termasuk build image, ±5 menit)
 set -uo pipefail
 

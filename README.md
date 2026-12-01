@@ -21,9 +21,9 @@ pnpm dev            # Hono :3000 + vite build --watch
 pnpm typecheck && pnpm lint && pnpm test
 ```
 
-Salin `.env.example` → `.env` (key 9Router lewat env, jangan ditulis di file).
+Salin `.env.example` → `.env` (key LLM provider lewat env, jangan ditulis di file).
 
 ## Deploy
 
 Lihat [docker/README.md](docker/README.md) — Dockerfile, compose, runbook
-Cloudflare Tunnel `chat.rokifran.me`, backup, dan rotasi API key.
+Cloudflare Tunnel `chat.example.com`, backup, dan rotasi API key.
