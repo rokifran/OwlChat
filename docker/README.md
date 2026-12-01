@@ -1,32 +1,40 @@
-# OwlChat — Runbook operasional
+# OwlChat operations runbook
 
-## Deploy pertama (VPS KVM 2 CPU / 2 GB)
+How this thing runs in production. Same steps I follow every time, written
+down so future-me doesn't have to remember.
 
-1. Siapkan host: install Docker + Cloudflared, buat swap 2 GB:
+## First deploy (VPS KVM 2 CPU / 2 GB)
+
+1. Prep the host first: install Docker and Cloudflared, and give it a 2 GB
+   swap (it needs it):
    ```
    sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
    sudo mkswap /swapfile && sudo swapon /swapfile
    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
    ```
-2. Clone repo ke `/opt/owlchat`, salin env:
+2. Clone the repo to `/opt/owlchat`, copy the env file:
    ```
    cd /opt/owlchat/docker
-   cp .env.example .env && nano .env   # isi AUTH_SECRET, ADMIN_PASSWORD, ROUTER_API_KEY
+   cp .env.example .env && nano .env   # fill AUTH_SECRET, ADMIN_PASSWORD, ROUTER_API_KEY
    ```
-3. Jalankan:
+3. Start:
    ```
    docker compose up -d --build
    ```
-4. Cloudflare Tunnel (pola sama dengan layanan tunnel lain):
+4. Cloudflare Tunnel (same pattern as other tunneled services):
    ```
    cloudflared tunnel create owlchat
    cloudflared tunnel route dns owlchat chat.example.com
    # config.yml: ingress → http://localhost:3100
-   cloudflared tunnel run owlchat   (atau service install)
+   cloudflared tunnel run owlchat   (or service install)
    ```
-5. Cek `https://chat.example.com` dari HP di luar rumah; login admin; buat akun keluarga.
+5. Open `https://chat.example.com` from your phone, ideally on mobile data so
+   you're actually testing the tunnel from outside. Log in as admin and create
+   the family accounts.
 
 ## Update
+
+When there's new code, same routine:
 
 ```
 cd /opt/owlchat && git pull
@@ -36,29 +44,33 @@ cd docker && docker compose up -d --build
 ## Backup
 
 ```
-# database (aman walau jalan — pakai .backup, bukan cp langsung)
+# database (safe while running; use .backup, not a plain cp)
 sqlite3 data/owlchat.db ".backup 'data/backup-$(date +%F).db'"
-# file upload & user-data
+# uploads & user-data
 tar czf data/files-$(date +%F).tar.gz data/files data/user-data
 ```
-Simpan salinan di luar VPS (mis. rsync ke NAS / layanan storage).
 
-## Rotasi API key provider
+Store copies somewhere that isn't the VPS itself, like a NAS or an rsync job
+to another machine. A backup that dies with the server is not a backup.
 
-1. Buat key baru di LLM provider.
-2. Ubah `ROUTER_API_KEY` di `docker/.env`.
-3. `docker compose up -d` (container restart, tanpa deploy ulang image).
-4. Hapus key lama di LLM provider setelah verifikasi chat jalan.
+## Rotate provider API key
 
-## Daftar env
+Providers expire or revoke keys eventually. When that day comes:
 
-| Var | Wajib | Default | Keterangan |
+1. Create a new key at the LLM provider.
+2. Change `ROUTER_API_KEY` in `docker/.env`.
+3. `docker compose up -d` (container restart, no image rebuild).
+4. Delete the old key at the LLM provider, but only after chat still works.
+
+## Environment variables
+
+| Var | Required | Default | Description |
 |---|---|---|---|
-| AUTH_SECRET | ✅ | — | Kunci HMAC token login (acak, panjang) |
-| ADMIN_PASSWORD | ✅ | — | Password admin pertama (seed) |
-| ROUTER_API_KEY | ✅ | — | Key LLM provider |
-| ROUTER_BASE_URL | — | https://llm.example.com/v1 | Jangan hardcode di kode |
+| AUTH_SECRET | yes | — | HMAC key for login tokens (long random string) |
+| ADMIN_PASSWORD | yes | — | First admin password (seed) |
+| ROUTER_API_KEY | yes | — | LLM provider key |
+| ROUTER_BASE_URL | — | https://llm.example.com/v1 | Don't hardcode in code |
 | DEFAULT_MODEL | — | kerja-utama | |
-| SEARXNG_URL | — | https://search.example.com | Fallback env; config utama di Dashboard Admin → Mesin pencari web |
+| SEARXNG_URL | — | https://search.example.com | Fallback env; primary config in Admin Dashboard → Web search engines |
 | DATA_DIR | — | ./data | SQLite + uploads |
 | ADMIN_USERNAME | — | admin | |

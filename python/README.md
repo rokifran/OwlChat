@@ -1,13 +1,19 @@
-# OwlChat — MCP server bawaan (Python)
+# OwlChat built-in MCP server (Python)
 
-Server MCP stdio dengan tool bawaan, dijalankan sebagai child process dari Node:
+This is the Python side of OwlChat: a stdio MCP server with built-in tools
+that Node spawns as a child process when a chat needs them. The four big ones:
 
-| Tool | Fungsi | Library |
+| Tool | Purpose | Library |
 |---|---|---|
-| `modifikasi_dokumen` | PDF & DOCX: ubah teks/warna, isi template, perbaiki numbering, jelaskan isi | pypdf/pikepdf, python-docx |
-| `markdown` | buat/ubah file .md | stdlib |
-| `spreadsheet` | baca/ubah .xlsx | openpyxl |
-| `pencarian_web` | query mesin pencari (SearXNG/Brave/Exa/Tavily/DuckDuckGo — dipilih admin) + baca sumber | httpx, duckduckgo-search |
+| `modifikasi_dokumen` | PDF & DOCX: edit text/colors, fill templates, fix numbering, explain content | pypdf/pikepdf, python-docx |
+| `markdown` | create/edit .md files | stdlib |
+| `spreadsheet` | read/edit .xlsx | openpyxl |
+| `pencarian_web` | web search (SearXNG/Brave/Exa/Tavily/DuckDuckGo, admin-selected) + read sources | httpx, duckduckgo-search |
 
-Aturan keamanan: Node memutuskan path file (milik user session). Python tidak
-pernah menerima path arbitrer dari LLM — hanya ID file yang sudah divalidasi.
+Smaller ones live in `python/tools/`: code execution, diagrams (mermaid), SVG,
+memory, skills.
+
+One security rule worth knowing: Node decides file paths (they belong to the
+user session). Python never receives arbitrary paths from the LLM, only
+already-validated file IDs. So even a confused model can't point these tools
+at files it shouldn't touch.
