@@ -4,8 +4,11 @@ import { Hono } from 'hono';
 import db from '../lib/db.js';
 import { encryptSecret } from '../lib/secretbox.js';
 import { fetchProviderModels, listProviders } from '../lib/providers.js';
+import { requireAdmin, requireAuth } from './middleware.js';
 
 export const providers = new Hono();
+providers.use('*', requireAuth);
+providers.use('*', requireAdmin);
 
 providers.get('/', (c) => {
   const rows = db
