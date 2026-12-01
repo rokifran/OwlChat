@@ -3,6 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "description": "Self-hosted AI chat for families — per-user accounts, streaming chat with any OpenAI-compatible provider, built-in MCP tools, admin dashboard.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rokifran/owlchat.git"
+  },
+  "author": "rokifran",
   "pnpm": {
     "onlyBuiltDependencies": [
       "better-sqlite3",

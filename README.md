@@ -139,3 +139,9 @@ docs/           Design system + historical design docs
 - Provider keys and search engine keys are encrypted at rest (`secretbox`).
 - Database backups: use `sqlite3 ... ".backup"` (safe while running), not `cp`.
 - [Why this exists →](docs/WHY.md)
+- Branching and versioning rules: see [`.rule/BRANCHING.md`](.rule/BRANCHING.md)
+  and [`.rule/VERSIONING.md`](.rule/VERSIONING.md).
+
+## License
+
+[MIT](LICENSE)
