@@ -45,18 +45,25 @@
 
 .login-field input {
   height: var(--touch-target);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border-input);
   border-radius: var(--radius-md);
   background: var(--bg-input);
   color: var(--text-primary);
   padding: 0 var(--space-3);
-  font-size: var(--fs-base);
+  font-size: var(--fs-chat);
 }
 
+/* Banner error login (v2): latar soft + ikon, bukan teks merah polos. */
 .login-error {
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: var(--danger-soft);
   color: var(--danger);
   font-size: var(--fs-sm);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
 }
 
 .login-submit {

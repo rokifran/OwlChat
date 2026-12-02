@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { TriangleAlert } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import './login.css';
 
@@ -43,7 +44,11 @@ export default function Login() {
             autoComplete="current-password"
           />
         </label>
-        {error && <p className="login-error">{error}</p>}
+        {error && (
+          <p className="login-error" role="alert">
+            <TriangleAlert className="icon" size={14} aria-hidden="true" /> {error}
+          </p>
+        )}
         <button className="login-submit" disabled={busy || !username || !password}>
           {busy ? 'Memproses…' : 'Masuk'}
         </button>
