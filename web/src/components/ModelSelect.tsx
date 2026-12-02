@@ -117,7 +117,9 @@ export default function ModelSelect() {
                   >
                     <Star size={14} aria-hidden="true" />
                   </button>
-                  {m === model && <Check className="model-check" size={14} aria-hidden="true" />}
+                  <span className="model-check-slot">
+                    {m === model && <Check className="model-check" size={14} aria-hidden="true" />}
+                  </span>
                 </span>
               </button>
             ))}

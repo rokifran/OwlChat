@@ -123,6 +123,10 @@
   cursor: pointer;
   color: var(--text-tertiary);
   display: inline-flex;
+  /* Center ikon saat box tombol mengembang (base.css mobile: button min 44px) —
+     tanpa ini svg menempel kiri-atas dan bintang tidak segaris dengan centang. */
+  align-items: center;
+  justify-content: center;
   border-radius: var(--radius-sm);
 }
 
@@ -136,6 +140,17 @@
 
 .model-star.fav svg {
   fill: currentColor;
+}
+
+/* Slot centang fixed-width, selalu render — kolom ikon sejajar antar baris
+   meski centang hanya ada di baris aktif (ponytail: slot saja cukup, tanpa
+   visibility:hidden karena Check kondisional di dalam slot sudah menjaga kolom). */
+.model-check-slot {
+  width: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .model-check {
