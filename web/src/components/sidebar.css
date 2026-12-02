@@ -111,6 +111,51 @@
   z-index: var(--z-dialog);
 }
 
+/* Popover pemilih tema (v2: Sistem/Terang/Gelap). */
+.theme-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.theme-pop {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: var(--z-popover);
+  min-width: 140px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-1);
+}
+
+.theme-pop-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  min-height: var(--touch-target);
+}
+
+.theme-pop-item:hover {
+  background: var(--hover-tint);
+}
+
+.theme-pop-item.active {
+  color: var(--accent-text);
+  font-weight: var(--fw-semibold);
+}
+
 .sidebar-toggle {
   background: none;
   border: none;
@@ -145,7 +190,8 @@
 .sidebar-collapsed .sidebar-new-label,
 .sidebar-collapsed .sidebar-nav-label,
 .sidebar-collapsed .sidebar-logout-label,
-.sidebar-collapsed .theme-btn,
+.sidebar-collapsed .sidebar-group-label,
+.sidebar-collapsed .theme-menu,
 .sidebar-collapsed .sidebar-owl {
   display: none;
 }
@@ -224,6 +270,11 @@
   background: var(--sidebar-active-pill);
 }
 
+/* Penanda aktif non-warna (v2): teks lebih tebal + aria-current di TSX. */
+.sidebar-item-btn[aria-current] {
+  font-weight: var(--fw-semibold);
+}
+
 .sidebar-item-btn {
   flex: 1;
   min-width: 0;
@@ -238,6 +289,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Judul grup riwayat (v2): --fs-xs + --text-secondary. */
+.sidebar-group-label {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  padding: 0 var(--space-2);
 }
 
 .sidebar-item-del {

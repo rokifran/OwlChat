@@ -1,12 +1,11 @@
-import { useState } from 'react';
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ChatProvider, useChat } from './contexts/ChatContext';
-import { useTheme } from './contexts/ThemeContext';
 import Login from './components/Login';
 import Sidebar from './components/Sidebar';
 import ChatArea from './components/ChatArea';
 import PreviewPanel from './components/PreviewPanel';
+import ThemeMenu from './components/ThemeMenu';
 import { UsageView, AdminView } from './components/Usage';
 import './app.css';
 
@@ -15,26 +14,8 @@ function PreviewArea() {
   return <PreviewPanel file={previewFile} onClose={() => setPreviewFile(null)} />;
 }
 
-const THEME_LABEL: Record<ReturnType<typeof useTheme>[0], string> = {
-  system: 'Tema: sistem',
-  light: 'Tema: terang',
-  dark: 'Tema: gelap',
-};
-
 function ThemeButton() {
-  const [theme, cycle] = useTheme();
-  return (
-    <button
-      className="theme-btn"
-      onClick={cycle}
-      title={THEME_LABEL[theme]}
-      aria-label={THEME_LABEL[theme]}
-    >
-      {theme === 'system' && <Monitor size={16} aria-hidden="true" />}
-      {theme === 'light' && <Moon size={16} aria-hidden="true" />}
-      {theme === 'dark' && <Sun size={16} aria-hidden="true" />}
-    </button>
-  );
+  return <ThemeMenu />;
 }
 
 function Shell() {
@@ -51,6 +32,22 @@ function Shell() {
       localStorage.setItem('owlchat_sidebar', next ? 'collapsed' : 'open');
       return next;
     });
+
+  // Drawer mobile: fokus masuk saat dibuka, Esc menutup.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    const id = requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>('.sidebar-close')?.focus()
+    );
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      cancelAnimationFrame(id);
+    };
+  }, [menuOpen]);
 
   if (loading) {
     return <div className="splash-loading">Memuat…</div>;
@@ -69,18 +66,12 @@ function Shell() {
       {menuOpen && (
         <div className="app-scrim" onClick={() => setMenuOpen(false)}>
           <div className="app-drawer" onClick={(e) => e.stopPropagation()}>
-            <Sidebar onClose={() => setMenuOpen(false)} page={page} setPage={setPage} themeButton={<ThemeButton />} />
+            <Sidebar onClose={() => setMenuOpen(false)} page={page} setPage={setPage} />
           </div>
         </div>
       )}
       <div className={`app-sidebar-desktop${collapsed ? ' collapsed' : ''}`}>
-        <Sidebar
-          page={page}
-          setPage={setPage}
-          themeButton={<ThemeButton />}
-          collapsed={collapsed}
-          onToggleCollapse={toggleCollapse}
-        />
+        <Sidebar page={page} setPage={setPage} collapsed={collapsed} onToggleCollapse={toggleCollapse} />
       </div>
       <div className="app-main">
         {page === 'chat' && <ChatArea onOpenMenu={() => setMenuOpen(true)} />}

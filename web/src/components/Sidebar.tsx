@@ -1,25 +1,45 @@
 import { LogOut, PanelLeft, PanelLeftClose, SquarePen, MessageCircle, ChartColumn, Shield } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useChat } from '../contexts/ChatContext';
+import ThemeMenu from './ThemeMenu';
 import './sidebar.css';
+
+// Kelompok riwayat (v2): Hari ini / Kemarin / 7 hari / Lebih lama.
+function groupOf(updatedAt: string): string {
+  const d = new Date(updatedAt);
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (d >= startToday) return 'Hari ini';
+  if (d >= new Date(startToday.getTime() - 864e5)) return 'Kemarin';
+  if (d >= new Date(startToday.getTime() - 7 * 864e5)) return '7 hari terakhir';
+  return 'Lebih lama';
+}
+
+const GROUPS = ['Hari ini', 'Kemarin', '7 hari terakhir', 'Lebih lama'] as const;
 
 export default function Sidebar({
   onClose,
   page,
   setPage,
-  themeButton,
   collapsed,
   onToggleCollapse,
 }: {
   onClose?: () => void;
   page: 'chat' | 'usage' | 'admin';
   setPage: (p: 'chat' | 'usage' | 'admin') => void;
-  themeButton?: React.ReactNode;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
 }) {
   const { user, logout } = useAuth();
   const { chats, activeChatId, openChat, newChat, deleteChat } = useChat();
+
+  // Riwayat dikelompokkan waktu — urutan input dipertahankan per grup.
+  const grouped = new Map<string, typeof chats>();
+  for (const c of chats) {
+    const g = groupOf(c.updated_at);
+    if (!grouped.has(g)) grouped.set(g, []);
+    grouped.get(g)!.push(c);
+  }
 
   return (
     <aside className={`sidebar${collapsed ? ' sidebar-collapsed' : ''}`}>
@@ -42,7 +62,7 @@ export default function Sidebar({
             )}
           </button>
         )}
-        {themeButton}
+        <ThemeMenu />
       </div>
       <button className="sidebar-new" onClick={newChat} title={collapsed ? 'Chat baru' : undefined}>
         <SquarePen className="icon" size={16} aria-hidden="true" />
@@ -52,19 +72,31 @@ export default function Sidebar({
       <nav className="sidebar-list" aria-label="Riwayat chat">
         {page === 'chat' ? (
           <>
-            {chats.map((c) => (
-              <div key={c.id} className={`sidebar-item${c.id === activeChatId ? ' active' : ''}`}>
-                <button className="sidebar-item-btn" onClick={() => void openChat(c.id)}>
-                  {c.title}
-                </button>
-                <button
-                  className="sidebar-item-del"
-                  title="Hapus chat"
-                  aria-label={`Hapus ${c.title}`}
-                  onClick={() => void deleteChat(c.id)}
-                >
-                  ×
-                </button>
+            {GROUPS.filter((g) => grouped.has(g)).map((g) => (
+              <div key={g} className="sidebar-group">
+                <p className="sidebar-group-label">{g}</p>
+                {grouped.get(g)!.map((c) => (
+                  <div key={c.id} className={`sidebar-item${c.id === activeChatId ? ' active' : ''}`}>
+                    <button
+                      className="sidebar-item-btn"
+                      onClick={() => void openChat(c.id)}
+                      aria-current={c.id === activeChatId ? 'page' : undefined}
+                      title={c.title}
+                    >
+                      {c.title}
+                    </button>
+                    <button
+                      className="sidebar-item-del"
+                      title="Hapus chat"
+                      aria-label={`Hapus ${c.title}`}
+                      onClick={() => {
+                        if (window.confirm(`Hapus chat "${c.title}"?`)) void deleteChat(c.id);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
               </div>
             ))}
             {chats.length === 0 && <p className="sidebar-empty">Belum ada chat.</p>}
@@ -77,6 +109,7 @@ export default function Sidebar({
         <button
           className={`sidebar-nav-btn${page === 'chat' ? ' active' : ''}`}
           onClick={() => setPage('chat')}
+          aria-current={page === 'chat' ? 'page' : undefined}
           title={collapsed ? 'Chat' : undefined}
         >
           <MessageCircle className="icon" size={16} aria-hidden="true" />
@@ -85,6 +118,7 @@ export default function Sidebar({
         <button
           className={`sidebar-nav-btn${page === 'usage' ? ' active' : ''}`}
           onClick={() => setPage('usage')}
+          aria-current={page === 'usage' ? 'page' : undefined}
           title={collapsed ? 'Pemakaian' : undefined}
         >
           <ChartColumn className="icon" size={16} aria-hidden="true" />
@@ -94,6 +128,7 @@ export default function Sidebar({
           <button
             className={`sidebar-nav-btn${page === 'admin' ? ' active' : ''}`}
             onClick={() => setPage('admin')}
+            aria-current={page === 'admin' ? 'page' : undefined}
             title={collapsed ? 'Admin' : undefined}
           >
             <Shield className="icon" size={16} aria-hidden="true" />

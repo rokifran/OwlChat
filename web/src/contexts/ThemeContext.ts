@@ -23,7 +23,7 @@ function resolve(pref: Theme): 'light' | 'dark' {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-export function useTheme(): [Theme, () => void] {
+export function useTheme(): [Theme, (t: Theme) => void] {
   const [pref, setPref] = useState<Theme>(readPref);
 
   useEffect(() => {
@@ -43,10 +43,8 @@ export function useTheme(): [Theme, () => void] {
     return () => mq.removeEventListener('change', apply);
   }, [pref]);
 
-  // Toggle siklik: system → light → dark → system.
-  const cycle = useCallback(() => {
-    setPref((p) => (p === 'system' ? 'light' : p === 'light' ? 'dark' : 'system'));
-  }, []);
+  // Pemilih tema: set langsung (menu) — opsi Sistem mengikuti OS.
+  const setTheme = useCallback((t: Theme) => setPref(t), []);
 
-  return [pref, cycle];
+  return [pref, setTheme];
 }

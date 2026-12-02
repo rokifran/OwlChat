@@ -19,13 +19,36 @@ export default function ModelSelect() {
     const onDoc = (e: MouseEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        setQ('');
+        // Fokus kembali ke pemicu (v2: popover Esc → fokus pemicu).
+        rootRef.current?.querySelector<HTMLButtonElement>('.model-trigger')?.focus();
+      }
+    };
     document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [open]);
+
+  // Navigasi panah di daftar listbox (v2).
+  const onListKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('.model-item')];
+    const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = e.key === 'ArrowDown' ? items[idx + 1] : items[idx - 1];
+    next?.focus();
+  };
 
   const close = () => {
     setOpen(false);
     setQ('');
+    rootRef.current?.querySelector<HTMLButtonElement>('.model-trigger')?.focus();
   };
 
   const filtered = useMemo(() => {
@@ -68,7 +91,7 @@ export default function ModelSelect() {
               aria-label="Cari model"
             />
           </div>
-          <div className="model-list" role="listbox">
+          <div className="model-list" role="listbox" onKeyDown={onListKeyDown}>
             {filtered.map((m) => (
               <button
                 key={m}
