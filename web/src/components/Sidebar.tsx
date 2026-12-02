@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LogOut, PanelLeft, PanelLeftClose, SquarePen, MessageCircle, UserRound } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useChat } from '../contexts/ChatContext';
@@ -34,11 +34,48 @@ export default function Sidebar({
   const { user, logout } = useAuth();
   const { chats, activeChatId, openChat, newChat, deleteChat } = useChat();
   const [userPop, setUserPop] = useState(false);
+  const [logoutConfirm, setLogoutConfirm] = useState(false);
   const userBtnRef = useRef<HTMLButtonElement>(null);
+  const logoutBtnRef = useRef<HTMLButtonElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   const closeUserPop = () => {
     setUserPop(false);
     userBtnRef.current?.focus();
   };
+
+  const batalLogout = () => {
+    setLogoutConfirm(false);
+    logoutBtnRef.current?.focus();
+  };
+
+  // Dialog konfirmasi: Esc/Batal menutup + fokus kembali; Tab terjebak di dialog.
+  useEffect(() => {
+    if (!logoutConfirm) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') batalLogout();
+      if (e.key === 'Tab' && overlayRef.current) {
+        const btns = [...overlayRef.current.querySelectorAll<HTMLButtonElement>('button')];
+        if (!btns.length) return;
+        const first = btns[0]!;
+        const last = btns[btns.length - 1]!;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    const id = requestAnimationFrame(() =>
+      overlayRef.current?.querySelector<HTMLButtonElement>('.logout-cancel')?.focus()
+    );
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      cancelAnimationFrame(id);
+    };
+  }, [logoutConfirm]);
 
   // Riwayat dikelompokkan waktu — urutan input dipertahankan per grup.
   const grouped = new Map<string, typeof chats>();
@@ -138,11 +175,47 @@ export default function Sidebar({
         {userPop && (
           <UserPopover onSettings={() => { setUserPop(false); setPage('settings:pemakaian'); }} onClose={closeUserPop} />
         )}
-        <button className="sidebar-logout" onClick={() => void logout()} title={collapsed ? 'Keluar' : undefined}>
+        <button
+          className="sidebar-logout"
+          ref={logoutBtnRef}
+          onClick={() => setLogoutConfirm(true)}
+          title={collapsed ? 'Keluar' : undefined}
+        >
           <LogOut className="icon" size={15} aria-hidden="true" />
           <span className="sidebar-logout-label">Keluar</span>
         </button>
       </div>
+      {logoutConfirm && (
+        <div
+          className="usage-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) batalLogout();
+          }}
+        >
+          <div
+            className="usage-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-confirm-title"
+            ref={overlayRef}
+          >
+            <header className="usage-dialog-head">
+              <h4 id="logout-confirm-title">Keluar dari OwlChat?</h4>
+            </header>
+            <p className="usage-dialog-hint">
+              Percakapan &amp; file tetap tersimpan — tinggal masuk lagi nanti.
+            </p>
+            <div className="usage-dialog-actions">
+              <button type="button" className="logout-cancel" onClick={batalLogout}>
+                Batal
+              </button>
+              <button type="button" className="usage-danger" onClick={() => void logout()}>
+                Keluar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {onClose && (
         <button className="sidebar-close" aria-label="Tutup menu" onClick={onClose}>
           ×

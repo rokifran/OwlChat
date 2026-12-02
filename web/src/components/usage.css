@@ -725,6 +725,17 @@
   background: var(--bg-hover);
 }
 
+/* Aksi merusak di dialog (keluar/hapus). */
+.usage-dialog-actions .usage-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.usage-dialog-actions .usage-danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
 .usage-dialog-actions button[type='submit'] {
   background: var(--btn-primary-bg);
   border-color: var(--btn-primary-bg);
