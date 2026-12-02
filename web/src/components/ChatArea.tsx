@@ -12,6 +12,8 @@ import {
   FileText,
   FileSpreadsheet,
   FileCode,
+  FileType,
+  FileArchive,
   File,
   ArrowUp,
   Square,
@@ -24,6 +26,20 @@ import ModelSelect from './ModelSelect';
 import EffortSelect from './EffortSelect';
 import Markdown from './Markdown';
 import './chat.css';
+
+// Peta ekstensi nama file → ikon lucide. Dipakai bubble .msg-file dan kartu
+// composer (.chat-file-card) — sengaja satu tempat supaya tidak duplikasi.
+function fileIcon(name: string, size = 14) {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  if (['pdf', 'json', 'txt'].includes(ext)) return <FileText size={size} aria-hidden="true" />;
+  if (['xlsx', 'xlsm', 'xls', 'csv'].includes(ext)) return <FileSpreadsheet size={size} aria-hidden="true" />;
+  if (['md', 'mmd', 'mermaid'].includes(ext)) return <FileCode size={size} aria-hidden="true" />;
+  if (['doc', 'docx'].includes(ext)) return <FileType size={size} aria-hidden="true" />;
+  if (['zip', 'gz', 'tar'].includes(ext)) return <FileArchive size={size} aria-hidden="true" />;
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'].includes(ext))
+    return <ImageIcon size={size} aria-hidden="true" />;
+  return <File size={size} aria-hidden="true" />;
+}
 
 function UsageFooter({
   model,
@@ -385,17 +401,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                       onClick={() => setPreviewFile(f)}
                     >
                       <span aria-hidden="true" className="msg-file-icon">
-                        {(() => {
-                          const ext = f.name.toLowerCase().split('.').pop() ?? '';
-                          if (ext === 'pdf') return <FileText size={14} aria-hidden="true" />;
-                          if (ext === 'xlsx' || ext === 'xlsm' || ext === 'xls')
-                            return <FileSpreadsheet size={14} aria-hidden="true" />;
-                          if (ext === 'md' || ext === 'mmd' || ext === 'mermaid')
-                            return <FileCode size={14} aria-hidden="true" />;
-                          if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext))
-                            return <ImageIcon size={14} aria-hidden="true" />;
-                          return <File size={14} aria-hidden="true" />;
-                        })()}
+                        {fileIcon(f.name)}
                       </span>
                       <span className="msg-file-name">{f.name}</span>
                     </button>
@@ -499,18 +505,46 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
       <form className="chat-inputbar" onSubmit={onSubmit}>
         {(pendingFiles.length > 0 || pendingLink || pinned.length > 0) && (
           <div className="chat-files">
-            {pendingFiles.map((f) => (
-              <span key={f.id} className="chat-file-chip">
-                <span className="chat-chip-text">{f.name}</span>
-                <button
-                  type="button"
-                  aria-label={`Hapus ${f.name}`}
-                  onClick={() => removePendingFile(f.id)}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
+            {pendingFiles.map((f) => {
+              const ext = (f.name.split('.').pop() ?? '').toUpperCase();
+              return (
+                <div key={f.id} className="chat-file-card">
+                  <button
+                    type="button"
+                    className="chat-file-main"
+                    title={`Buka pratinjau ${f.name}`}
+                    onClick={() => setPreviewFile(f)}
+                  >
+                    {f.mime?.startsWith('image/') ? (
+                      <img
+                        className="chat-file-thumb"
+                        src={`/api/files/${f.id}/content`}
+                        alt={f.name}
+                      />
+                    ) : (
+                      <span className="chat-file-thumb chat-file-thumb-doc" aria-hidden="true">
+                        {fileIcon(f.name)}
+                      </span>
+                    )}
+                    <span className="chat-file-meta">
+                      <span className="chat-file-name">{f.name}</span>
+                      <span className="chat-file-ext">{ext}</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="chat-file-remove"
+                    aria-label={`Hapus ${f.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      removePendingFile(f.id);
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
             {pendingLink && (
               <span className="chat-file-chip chat-link-chip" title={pendingLink}>
                 <Link2 className="icon" size={12} aria-hidden="true" />

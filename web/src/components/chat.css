@@ -621,6 +621,86 @@ a.msg-file .msg-file-icon {
   flex-shrink: 0;
 }
 
+/* Kartu lampiran file (T15) — thumbnail 48×48 + nama/ekstensi. */
+.chat-file-card {
+  display: inline-flex;
+  align-items: stretch;
+  gap: var(--space-1);
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: var(--space-1);
+  max-width: 260px;
+}
+
+.chat-file-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+
+.chat-file-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.chat-file-thumb-doc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+
+.chat-file-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chat-file-name {
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 160px;
+}
+
+.chat-file-ext {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+}
+
+.chat-file-remove {
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  padding: 0 var(--space-1);
+  flex-shrink: 0;
+}
+
+.chat-file-main:focus-visible,
+.chat-file-remove:focus-visible,
+.chat-file-chip button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
 .chat-inputbox {
   display: flex;
   align-items: flex-end;
