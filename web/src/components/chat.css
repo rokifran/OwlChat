@@ -873,7 +873,7 @@ a.msg-file .msg-file-icon {
   right: var(--space-2);
   top: 50%;
   transform: translateY(-50%);
-  z-index: var(--z-popover);
+  z-index: var(--z-chat-float);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -942,7 +942,7 @@ a.msg-file .msg-file-icon {
   left: 50%;
   transform: translateX(-50%);
   bottom: 130px;
-  z-index: var(--z-popover);
+  z-index: var(--z-chat-float);
   height: 36px;
   width: 36px;
   border-radius: var(--radius-full);

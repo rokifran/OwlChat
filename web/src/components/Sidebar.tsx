@@ -70,7 +70,7 @@ export default function Sidebar({
           </button>
         )}
       </div>
-      <button className="sidebar-new" onClick={newChat} title={collapsed ? 'Chat baru' : undefined}>
+      <button className="sidebar-new" onClick={() => { newChat(); setPage('chat'); }} title={collapsed ? 'Chat baru' : undefined}>
         <SquarePen className="icon" size={16} aria-hidden="true" />
         <span className="sidebar-new-label">Chat baru</span>
       </button>

@@ -392,6 +392,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             if (event === 'delta') {
               full += data.content as string;
               setStream((s) => ({ ...s, streaming: true, streamContent: full, streamModel: finalModel }));
+            } else if (event === 'replace') {
+              // Server memotong pengulangan degeneratif — ganti seluruh teks.
+              full = data.content as string;
+              setStream((s) => ({ ...s, streaming: true, streamContent: full, streamModel: finalModel }));
             } else if (event === 'thinking') {
               thinkBuf += data.text as string;
               setStream((s) => ({ ...s, thinking: thinkBuf }));

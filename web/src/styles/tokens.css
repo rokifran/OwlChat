@@ -89,6 +89,9 @@
   --z-dialog: 1000;
   --z-toast: 1100;
   --z-tooltip: 1200;
+  /* Ekstra lokal: elemen mengambang internal chat — harus DI BAWAH layer
+     sidebar/overlay (v2 z-sidebar 200) supaya tak menembus drawer mobile. */
+  --z-chat-float: 150;
 
   /* Brand constants (theme-independent). Use for the logo, not for UI text. */
   --brand-charcoal: #2B2A26;
