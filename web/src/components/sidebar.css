@@ -214,13 +214,15 @@
 }
 
 /* Rail 58px: footer jadi kolom — 2 tombol 44px berdampingan tidak muat
-   (laporan user 3 Des 2026). */
+   (laporan user 3 Des 2026). List disembunyikan di rail, jadi tanpa
+   spacer flex:1 — footer didorong ke dasar dengan margin auto. */
 .sidebar-collapsed .sidebar-footer {
   padding-top: var(--space-2);
   width: 100%;
   flex-direction: column;
   align-items: stretch;
   gap: var(--space-1);
+  margin-block-start: auto;
 }
 
 .sidebar-new {
