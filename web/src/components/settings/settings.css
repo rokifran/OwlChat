@@ -1,0 +1,105 @@
+/* Hub Pengaturan (T09): sub-nav kiri + konten kanan; mobile nav jadi baris chip. */
+.settings {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  min-height: 0;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex-shrink: 0;
+  inline-size: 220px;
+  padding: var(--space-4) var(--space-2);
+  border-right: 1px solid var(--border-color);
+  overflow-y: auto;
+}
+
+.settings-back {
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  padding: var(--space-2);
+  height: var(--touch-target);
+  cursor: pointer;
+  margin-bottom: var(--space-2);
+}
+
+.settings-back:hover {
+  background: var(--hover-tint);
+  color: var(--text-primary);
+}
+
+.settings-nav-btn {
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  padding: var(--space-2);
+  height: var(--touch-target);
+  cursor: pointer;
+}
+
+.settings-nav-btn:hover {
+  background: var(--hover-tint);
+  color: var(--text-primary);
+}
+
+/* Penanda aktif non-warna (v2): latar pill + teks tebal + aria-current. */
+.settings-nav-btn.active {
+  background: var(--sidebar-active-pill);
+  color: var(--text-primary);
+  font-weight: var(--fw-semibold);
+}
+
+.settings-content {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-5);
+}
+
+.settings-content .usage-page {
+  flex: none;
+  overflow: visible;
+  padding: 0;
+  max-width: var(--content-max);
+}
+
+@media (max-width: 767px) {
+  .settings {
+    flex-direction: column;
+  }
+
+  .settings-nav {
+    inline-size: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: none;
+    border-bottom: 1px solid var(--border-color);
+    padding: var(--space-2) var(--space-3);
+    overflow-y: auto;
+    max-block-size: none;
+  }
+
+  .settings-back {
+    width: 100%;
+    margin-bottom: var(--space-1);
+  }
+
+  .settings-nav-btn {
+    height: var(--touch-target);
+    padding-inline: var(--space-3);
+  }
+
+  .settings-content {
+    padding: var(--space-4) var(--space-3);
+  }
+}

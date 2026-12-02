@@ -194,9 +194,7 @@
 .sidebar-collapsed .theme-menu,
 .sidebar-collapsed .sidebar-owl {
   display: none;
-}
-
-.sidebar-collapsed .sidebar-brand {
+}.sidebar-collapsed .sidebar-brand {
   padding: 0;
   flex-direction: column;
   gap: var(--space-1);
@@ -373,6 +371,28 @@
   border-top: 1px solid var(--border-color);
   padding-top: var(--space-2);
   flex-shrink: 0;
+}
+
+/* Username = tombol Pengaturan (T09: satu gerbang hub settings). */
+.sidebar-user-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  height: var(--touch-target);
+  padding: 0 var(--space-2);
+  text-align: left;
+}
+
+.sidebar-user-btn:hover {
+  background: var(--hover-tint);
+  color: var(--text-primary);
 }
 
 .sidebar-user {

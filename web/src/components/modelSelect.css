@@ -61,7 +61,7 @@
   outline: none;
   background: transparent;
   color: var(--text-primary);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-chat);
   font-family: var(--font-sans);
 }
 

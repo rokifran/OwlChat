@@ -1,4 +1,4 @@
-import { LogOut, PanelLeft, PanelLeftClose, SquarePen, MessageCircle, ChartColumn, Shield } from 'lucide-react';
+import { LogOut, PanelLeft, PanelLeftClose, SquarePen, MessageCircle, UserRound } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useChat } from '../contexts/ChatContext';
 import ThemeMenu from './ThemeMenu';
@@ -25,8 +25,8 @@ export default function Sidebar({
   onToggleCollapse,
 }: {
   onClose?: () => void;
-  page: 'chat' | 'usage' | 'admin';
-  setPage: (p: 'chat' | 'usage' | 'admin') => void;
+  page: string;
+  setPage: (p: string) => void;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
 }) {
@@ -115,29 +115,17 @@ export default function Sidebar({
           <MessageCircle className="icon" size={16} aria-hidden="true" />
           <span className="sidebar-nav-label">Chat</span>
         </button>
-        <button
-          className={`sidebar-nav-btn${page === 'usage' ? ' active' : ''}`}
-          onClick={() => setPage('usage')}
-          aria-current={page === 'usage' ? 'page' : undefined}
-          title={collapsed ? 'Pemakaian' : undefined}
-        >
-          <ChartColumn className="icon" size={16} aria-hidden="true" />
-          <span className="sidebar-nav-label">Pemakaian</span>
-        </button>
-        {user?.isAdmin && (
-          <button
-            className={`sidebar-nav-btn${page === 'admin' ? ' active' : ''}`}
-            onClick={() => setPage('admin')}
-            aria-current={page === 'admin' ? 'page' : undefined}
-            title={collapsed ? 'Admin' : undefined}
-          >
-            <Shield className="icon" size={16} aria-hidden="true" />
-            <span className="sidebar-nav-label">Admin</span>
-          </button>
-        )}
       </div>
       <div className="sidebar-footer">
-        <span className="sidebar-user">{user?.username}</span>
+        <button
+          className="sidebar-user-btn"
+          onClick={() => setPage('settings:pemakaian')}
+          title={collapsed ? 'Pengaturan' : 'Pengaturan'}
+          aria-label={`Pengaturan (${user?.username ?? ''})`}
+        >
+          <UserRound className="icon" size={15} aria-hidden="true" />
+          <span className="sidebar-user">{user?.username}</span>
+        </button>
         <button className="sidebar-logout" onClick={() => void logout()} title={collapsed ? 'Keluar' : undefined}>
           <LogOut className="icon" size={15} aria-hidden="true" />
           <span className="sidebar-logout-label">Keluar</span>

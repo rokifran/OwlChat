@@ -6,7 +6,7 @@ import Sidebar from './components/Sidebar';
 import ChatArea from './components/ChatArea';
 import PreviewPanel from './components/PreviewPanel';
 import ThemeMenu from './components/ThemeMenu';
-import { UsageView, AdminView } from './components/Usage';
+import SettingsHub from './components/settings';
 import './app.css';
 
 function PreviewArea() {
@@ -21,7 +21,8 @@ function ThemeButton() {
 function Shell() {
   const { user, loading } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [page, setPage] = useState<'chat' | 'usage' | 'admin'>('chat');
+  // 'chat' | 'settings:<section>' — tanpa router, state cukup (T09).
+  const [page, setPage] = useState<string>('chat');
   // Sidebar desktop: collapsed dipersist di localStorage (rail icon-only).
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem('owlchat_sidebar') === 'collapsed'
@@ -75,8 +76,13 @@ function Shell() {
       </div>
       <div className="app-main">
         {page === 'chat' && <ChatArea onOpenMenu={() => setMenuOpen(true)} />}
-        {page === 'usage' && <UsageView />}
-        {page === 'admin' && <AdminView />}
+        {page.startsWith('settings:') && (
+          <SettingsHub
+            section={page.slice('settings:'.length)}
+            onBack={() => setPage('chat')}
+            onNavigate={(key) => setPage(`settings:${key}`)}
+          />
+        )}
         {page === 'chat' && <PreviewArea />}
       </div>
     </div>
