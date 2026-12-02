@@ -36,11 +36,21 @@ const SECTIONS: Section[] = [
     ),
   },
   { key: 'admin-user', label: 'User', adminOnly: true, render: () => <AdminUsers /> },
-  { key: 'admin-provider', label: 'Provider API', adminOnly: true, render: () => <ProviderAdmin /> },
+  { key: 'admin-provider', label: 'Provider & Harga', adminOnly: true, render: () => (
+    <>
+      <ProviderAdmin />
+      <h3 className="usage-subtitle">Tabel harga model (USD per juta token)</h3>
+      <PriceEditor />
+    </>
+  ) },
   { key: 'admin-search', label: 'Mesin pencari', adminOnly: true, render: () => <SearchAdmin /> },
-  { key: 'admin-mcp', label: 'MCP eksternal', adminOnly: true, render: () => <McpAdmin /> },
-  { key: 'admin-skill', label: 'Skill', adminOnly: true, render: () => <SkillsAdmin /> },
-  { key: 'admin-harga', label: 'Tabel harga', adminOnly: true, render: () => <PriceEditor /> },
+  { key: 'admin-mcp', label: 'MCP & Skill', adminOnly: true, render: () => (
+    <>
+      <McpAdmin />
+      <h3 className="usage-subtitle">Skill</h3>
+      <SkillsAdmin />
+    </>
+  ) },
 ];
 
 // Hub Pengaturan (T09): satu gerbang dari username di sidebar; tiap bagian
