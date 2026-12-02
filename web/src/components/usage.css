@@ -872,6 +872,7 @@
 /* Tombol upload: label ditata sebagai tombol, input file asli tersembunyi. */
 .usage-skill-upload {
   display: inline-flex;
+  position: relative; /* kunci input abs 1px di dalam label — tanpa ini input meluap ke html & bikin scrollbar global */
   align-items: center;
   height: 38px;
   padding: 0 var(--space-3);
