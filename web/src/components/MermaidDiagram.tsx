@@ -215,8 +215,6 @@ export default function MermaidDiagram({
 function useThemeSafe(): 'light' | 'dark' {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const el = document.documentElement;
-    const saved = localStorage.getItem('owlchat_theme');
-    if (saved === 'light' || saved === 'dark') return saved;
     return el.dataset.theme === 'dark' ? 'dark' : 'light';
   });
   useEffect(() => {

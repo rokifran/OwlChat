@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Moon, Sun } from 'lucide-react';
+import { Monitor, Moon, Sun } from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ChatProvider, useChat } from './contexts/ChatContext';
 import { useTheme } from './contexts/ThemeContext';
@@ -15,16 +15,24 @@ function PreviewArea() {
   return <PreviewPanel file={previewFile} onClose={() => setPreviewFile(null)} />;
 }
 
+const THEME_LABEL: Record<ReturnType<typeof useTheme>[0], string> = {
+  system: 'Tema: sistem',
+  light: 'Tema: terang',
+  dark: 'Tema: gelap',
+};
+
 function ThemeButton() {
-  const [theme, toggle] = useTheme();
+  const [theme, cycle] = useTheme();
   return (
     <button
       className="theme-btn"
-      onClick={toggle}
-      title={theme === 'light' ? 'Mode gelap' : 'Mode terang'}
-      aria-label="Ganti tema"
+      onClick={cycle}
+      title={THEME_LABEL[theme]}
+      aria-label={THEME_LABEL[theme]}
     >
-      {theme === 'light' ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />}
+      {theme === 'system' && <Monitor size={16} aria-hidden="true" />}
+      {theme === 'light' && <Moon size={16} aria-hidden="true" />}
+      {theme === 'dark' && <Sun size={16} aria-hidden="true" />}
     </button>
   );
 }

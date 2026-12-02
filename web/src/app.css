@@ -9,7 +9,7 @@
 .app-scrim {
   position: fixed;
   inset: 0;
-  background: var(--overlay-scrim);
+  background: var(--overlay-backdrop);
   z-index: var(--z-overlay);
   display: flex;
 }

@@ -10,6 +10,14 @@ body,
   margin: 0;
 }
 
+/* Skema warna native (scrollbar, form control) mengikuti tema aktif. */
+:root {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
 body {
   font-family: var(--font-sans);
   font-size: var(--fs-base);
@@ -65,6 +73,13 @@ h3 {
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+/* Windows High Contrast: pertahankan indikator fokus (aturan v2, ring tak boleh hilang). */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
 }
 
 /* Hormati preferensi gerak minimal — matikan animasi/transisi. */
