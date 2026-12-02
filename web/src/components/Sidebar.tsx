@@ -1,7 +1,8 @@
+import { useRef, useState } from 'react';
 import { LogOut, PanelLeft, PanelLeftClose, SquarePen, MessageCircle, UserRound } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useChat } from '../contexts/ChatContext';
-import ThemeMenu from './ThemeMenu';
+import UserPopover from './UserPopover';
 import './sidebar.css';
 
 // Kelompok riwayat (v2): Hari ini / Kemarin / 7 hari / Lebih lama.
@@ -32,6 +33,12 @@ export default function Sidebar({
 }) {
   const { user, logout } = useAuth();
   const { chats, activeChatId, openChat, newChat, deleteChat } = useChat();
+  const [userPop, setUserPop] = useState(false);
+  const userBtnRef = useRef<HTMLButtonElement>(null);
+  const closeUserPop = () => {
+    setUserPop(false);
+    userBtnRef.current?.focus();
+  };
 
   // Riwayat dikelompokkan waktu — urutan input dipertahankan per grup.
   const grouped = new Map<string, typeof chats>();
@@ -62,7 +69,6 @@ export default function Sidebar({
             )}
           </button>
         )}
-        <ThemeMenu />
       </div>
       <button className="sidebar-new" onClick={newChat} title={collapsed ? 'Chat baru' : undefined}>
         <SquarePen className="icon" size={16} aria-hidden="true" />
@@ -119,13 +125,19 @@ export default function Sidebar({
       <div className="sidebar-footer">
         <button
           className="sidebar-user-btn"
-          onClick={() => setPage('settings:pemakaian')}
+          ref={userBtnRef}
+          onClick={() => setUserPop((o) => !o)}
+          aria-expanded={userPop}
+          aria-haspopup="dialog"
           title={collapsed ? 'Pengaturan' : 'Pengaturan'}
           aria-label={`Pengaturan (${user?.username ?? ''})`}
         >
           <UserRound className="icon" size={15} aria-hidden="true" />
           <span className="sidebar-user">{user?.username}</span>
         </button>
+        {userPop && (
+          <UserPopover onSettings={() => { setUserPop(false); setPage('settings:pemakaian'); }} onClose={closeUserPop} />
+        )}
         <button className="sidebar-logout" onClick={() => void logout()} title={collapsed ? 'Keluar' : undefined}>
           <LogOut className="icon" size={15} aria-hidden="true" />
           <span className="sidebar-logout-label">Keluar</span>

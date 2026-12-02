@@ -191,7 +191,6 @@
 .sidebar-collapsed .sidebar-nav-label,
 .sidebar-collapsed .sidebar-logout-label,
 .sidebar-collapsed .sidebar-group-label,
-.sidebar-collapsed .theme-menu,
 .sidebar-collapsed .sidebar-owl {
   display: none;
 }.sidebar-collapsed .sidebar-brand {
@@ -393,6 +392,172 @@
 .sidebar-user-btn:hover {
   background: var(--hover-tint);
   color: var(--text-primary);
+}
+
+/* Popover ringkasan user (T11) — anchor di atas tombol username. */
+.sidebar-footer {
+  position: relative;
+}
+
+.user-pop {
+  position: absolute;
+  bottom: calc(100% + var(--space-2));
+  left: var(--space-1);
+  z-index: var(--z-popover);
+  inline-size: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-3);
+  animation: user-pop-in var(--dur-fast) var(--ease-out);
+}
+
+@keyframes user-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.user-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.user-pop-name {
+  font-family: var(--font-display);
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-md);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-pop-role {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
+  flex-shrink: 0;
+}
+
+.user-pop-usage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.user-pop-usage-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.user-pop-pct {
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+
+.user-pop-bar {
+  block-size: 6px;
+  border-radius: var(--radius-full);
+  background: var(--bg-tertiary);
+  overflow: hidden;
+}
+
+.user-pop-bar-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--radius-full);
+  transition: inline-size var(--dur-base) var(--ease-out);
+}
+
+.user-pop-usage-sub {
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+}
+
+.user-pop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.user-pop-muted {
+  color: var(--text-tertiary);
+}
+
+/* Tema: segmented 3 opsi. */
+.user-pop-themes {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.user-pop-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  padding: 0 var(--space-2);
+  block-size: 32px;
+  cursor: pointer;
+  min-inline-size: var(--touch-target);
+}
+
+.user-pop-theme:hover {
+  background: var(--hover-tint);
+  color: var(--text-primary);
+}
+
+.user-pop-theme.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: var(--fw-semibold);
+}
+
+/* Sembunyikan label teks di rail collapsed — sisa ruang kecil. */
+.sidebar-collapsed .user-pop-theme-label {
+  display: none;
+}
+
+.user-pop-settings {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  padding: 0 var(--space-3);
+  block-size: var(--touch-target);
+  cursor: pointer;
+}
+
+.user-pop-settings:hover {
+  background: var(--btn-primary-bg-hover);
 }
 
 .sidebar-user {
