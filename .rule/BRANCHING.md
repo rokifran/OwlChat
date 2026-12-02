@@ -1,68 +1,46 @@
 # Branching workflow
 
-Solo-maintained project — adapted from the
-[Parasti](https://github.com/rokifran/Parasti/blob/main/BRANCHING.md) model and
-simplified: three permanent branches, no throwaway work branches.
-
-```
-main      ════════════●═════════════▶   release, tagged
-                        ▲
-                        │
-staging   ──────●───────●──────▶   QA package per cycle
-                ▲
-                │
-dev       ─●──●──●──●──●──────▶   daily work, direct commits
-```
+Solo-maintained project — kept deliberately simple, adapted from the
+[Parasti](https://github.com/rokifran/Parasti/blob/main/BRANCHING.md) model.
 
 ## The branches
 
 | Branch | Purpose | Direct commits? |
 |---|---|---|
-| `main` | Always buildable and deployable. Releases are tagged here. | ❌ never — only merges from `staging` |
-| `staging` | QA: one cycle's work tested as a package | ❌ never — only receives merges from `dev` |
-| `dev` | Daily development workspace | ✅ yes — commit directly here |
+| `main` | Always buildable and deployable. Releases are tagged here. | ✅ yes, for small changes |
+| `feature/*`, `fix/*`, `chore/*` | Short-lived work branches for anything bigger | ✅ yes — cut from `main`, merge back, delete |
 
-## One cycle
+No `dev`, no `staging` — QA happens locally before merging to `main`.
 
-```bash
-# 1. Work: commit straight to dev as you go
-git switch dev
-# …work, commit…
+## Naming conventions
 
-# 2. Ready to test the batch: package it on staging
-git switch staging
-git merge dev
-# → QA locally (scripts/qa.sh), fix anything found on dev, merge again
-
-# 3. Batch passes: release
-git switch main
-git merge staging
-git tag v1.1.0        # bump per .rule/VERSIONING.md
-git push origin main v1.1.0
-
-# 4. Keep dev in sync with anything done on main
-git switch dev
-git merge main
-```
-
-Small urgent fix that can't wait for a cycle: commit on `dev`, then run steps
-2–4 with the next PATCH bump. Nothing bypasses the flow — with three branches
-the flow is short enough that bypassing saves nothing.
-
-External pull requests (if any appear): contributors work in `feature/<name>`
-branches cut from `dev`; the maintainer merges them into `dev` and the cycle
-proceeds as normal.
+- `feature/<short-name>` — new functionality (`feature/chat-export`)
+- `fix/<issue-or-topic>` — bug fixes (`fix/stream-retry`)
+- `chore/<topic>` — tooling, docs, refactors (`chore/migration-cleanup`)
 
 Commit messages follow Conventional Commits, same as the existing history:
 `fix(chat): pemulihan stream gagal — event error + retry saat connect`.
 
+## One cycle
+
+```bash
+# Small change: commit straight to main
+git switch main
+# …work, commit, push…
+
+# Bigger change: branch, work, merge, delete
+git switch main
+git switch -c feature/chat-export
+# …work, commit…
+git switch main
+git merge feature/chat-export
+git branch -d feature/chat-export
+```
+
 ## Rules worth keeping
 
-1. **`staging` is not a second `dev`.** It only receives merges from `dev`.
-   Direct commits there are how the branch loses its purpose.
-2. **`main` never sits stale.** If it hasn't moved in weeks while `dev` has,
-   a release is overdue — package what's on `staging` and ship it.
-3. **`main` is always deployable.** Never merge into `main` what breaks the
-   Docker build.
-4. **Version bump follows the commits** — see [VERSIONING.md](VERSIONING.md).
-   One release = one bump, tagged on `main`.
+1. **`main` is always deployable.** Never push something that breaks the
+   Docker build; test before merging.
+2. **Branches die after merge.** Keep work branches days old, not months.
+3. **Version bump follows the commits** — see [VERSIONING.md](VERSIONING.md).
+   One merge cycle = one bump, tagged on `main`.
