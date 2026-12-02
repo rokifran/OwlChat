@@ -64,6 +64,18 @@ const MAX_ITERATIONS = 24;
 // budget), lanjutkan otomatis — maksimal segini biar tidak loop tak henti.
 const MAX_CONTINUATIONS = 3;
 
+// Deteksi degenerasi model: token yang sama berulang 6+ kali berturut-turut
+// (mis. "waspada waspada waspada…"). Kembalikan indeks awal pengulangan di
+// teks penuh, atau null bila tidak ada. Hanya cek ekor teks — O(1) per chunk.
+// ponytail: heuristik token tunggal; frasa/ganti kata belum terdeteksi —
+// upgrade: fingerprint n-gram bila model masih lolos.
+function repetitionAt(text: string): number | null {
+  const tail = text.slice(-600);
+  const m = tail.match(/(\S+)(?:\s+\1){6,}/);
+  if (!m || m.index === undefined) return null;
+  return text.length - tail.length + m.index;
+}
+
 // Ringkas argumen tool untuk ditampilkan di UI (batasi panjangnya).
 function truncateArgs(raw: string, max = 240): string {
   const s = (raw ?? '').trim();
@@ -501,6 +513,7 @@ chat.post('/stream', async (c) => {
       let iterContent = '';
       let usage: Usage | null = null;
       let finishReason: string | null = null;
+      let loopHit = false;
       const toolCalls = new Map<number, ToolCall>();
 
       for (;;) {
@@ -530,6 +543,20 @@ chat.post('/stream', async (c) => {
           const delta = chunk.choices?.[0]?.delta;
           if (delta?.content) {
             iterContent += delta.content;
+            // Degenerasi (kata sama berulang): potong blok pengulangan,
+            // sisakan maksimal 50 karakter, ganti tampilan klien, berhenti.
+            const rep = repetitionAt(iterContent);
+            if (rep !== null) {
+              iterContent = `${iterContent.slice(0, rep + 50)}\n\n_(pengulangan dihentikan otomatis)_`;
+              full = iterContent;
+              await s.writeSSE({
+                event: 'replace',
+                data: JSON.stringify({ content: iterContent }),
+              });
+              await reader.cancel().catch(() => {});
+              loopHit = true;
+              break;
+            }
             await s.writeSSE({ event: 'delta', data: JSON.stringify({ content: delta.content }) });
           }
           // Reasoning/thinking dari model → dikirim apa adanya ke UI.
@@ -568,6 +595,10 @@ chat.post('/stream', async (c) => {
         // tidak akan cocok dengan model_prices → biaya terhitung $0.
         recordUsage(user.id, model, usage);
       }
+
+      // Degenerasi terdeteksi → jangan lanjut auto-continue/tool loop:
+      // jawaban sudah dipotong, simpan & selesai.
+      if (loopHit) break;
 
       if (toolCalls.size === 0) {
         // Terpotong (finish_reason=length — mis. thinking memakan budget)
