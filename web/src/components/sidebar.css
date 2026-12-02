@@ -503,6 +503,14 @@
   color: var(--text-tertiary);
 }
 
+/* Baris tema: label di atas, 3 tombol rata memenuhi lebar — label + ikon
+   + teks tidak muat sebaris di popover 250px (laporan user 2 Des 2026). */
+.user-pop-row-theme {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+
 /* Tema: segmented 3 opsi. */
 .user-pop-themes {
   display: flex;
@@ -512,16 +520,18 @@
 .user-pop-theme {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-1);
+  flex: 1;
+  min-inline-size: 0;
   border: 1px solid var(--border-input);
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-secondary);
   font-size: var(--fs-xs);
-  padding: 0 var(--space-2);
-  block-size: 32px;
+  padding: 0 var(--space-1);
+  block-size: 36px;
   cursor: pointer;
-  min-inline-size: var(--touch-target);
 }
 
 .user-pop-theme:hover {

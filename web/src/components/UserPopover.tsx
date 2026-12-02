@@ -107,7 +107,7 @@ export default function UserPopover({
         </span>
       </div>
 
-      <div className="user-pop-row">
+      <div className="user-pop-row user-pop-row-theme">
         <span>Tema</span>
         <div className="user-pop-themes" role="radiogroup" aria-label="Tema">
           {THEMES.map((t) => (
