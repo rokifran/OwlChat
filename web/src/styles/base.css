@@ -6,7 +6,9 @@
 html,
 body,
 #root {
-  height: 100%;
+  /* dvh: address bar mobile (aturan 15) — fallback vh untuk browser lama. */
+  height: 100vh;
+  height: 100dvh;
   margin: 0;
 }
 

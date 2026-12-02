@@ -1,5 +1,5 @@
 /* Area chat — gaya ChatGPT/Claude: asisten polos lebar, user bubble lembut,
-   input mengambang. Semua token design system, tanpa hex/rgba mentah. */
+   input mengambang. Semua token design system v2, tanpa hex/rgba mentah. */
 
 .chat {
   flex: 1;
@@ -68,7 +68,7 @@
 }
 
 .chat-banner-warning {
-  background: var(--accent-soft);
+  background: var(--warning-soft);
   color: var(--warning);
 }
 
@@ -120,7 +120,7 @@
 .chat-empty-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--fs-2xl);
+  font-size: var(--fs-xl);
   font-weight: var(--fw-semibold);
   color: var(--text-primary);
 }
@@ -129,6 +129,30 @@
   margin: 0;
   color: var(--text-tertiary);
   font-size: var(--fs-md);
+}
+
+/* Saran prompt chip sekunder (keadaan kosong, v2). */
+.chat-empty-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.chat-suggest {
+  background: transparent;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-full);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+}
+
+.chat-suggest:hover {
+  background: var(--hover-tint);
+  color: var(--text-primary);
 }
 
 /* ---- Pesan ---- */
@@ -147,16 +171,16 @@
 }
 
 .msg-user-text {
-  max-width: 75%;
+  max-width: 85%;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-xl);
-  border-bottom-right-radius: var(--radius-sm);
-  background: var(--bg-secondary);
-  color: var(--text-primary);
+  border-radius: var(--radius-bubble);
+  border-end-end-radius: var(--radius-sm);
+  background: var(--bubble-user-bg);
+  color: var(--bubble-user-text);
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: var(--fs-md);
-  line-height: var(--lh-normal);
+  font-size: var(--fs-chat);
+  line-height: var(--lh-relaxed);
 }
 
 /* Asisten: teks polos lebar penuh (ala Claude) */
@@ -167,8 +191,8 @@
 .msg-assistant-text {
   color: var(--text-primary);
   word-break: break-word;
-  font-size: var(--fs-md);
-  line-height: 1.65;
+  font-size: var(--fs-chat);
+  line-height: var(--lh-relaxed);
   padding-left: var(--space-1);
 }
 
@@ -231,7 +255,7 @@
 }
 
 .md-table th {
-  background: var(--bg-code);
+  background: var(--bg-secondary);
   font-weight: var(--fw-semibold);
   white-space: nowrap;
 }
@@ -332,12 +356,12 @@
   font-weight: var(--fw-semibold);
 }
 
-/* ---- Panel "tool & thinking" (collapse default, klik untuk expand) ---- */
+/* ---- Panel "tool & thinking" (kartu tool/reasoning v2: latar --bg-tool) ---- */
 .thought {
   margin: 0 0 var(--space-2);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  background: var(--bg-subtle, transparent);
+  border-radius: var(--radius-lg);
+  background: var(--bg-tool);
   overflow: hidden;
 }
 
@@ -494,12 +518,12 @@ a.msg-file .msg-file-icon {
 /* Kursor streaming */
 .msg-caret {
   display: inline-block;
-  width: 8px;
-  height: 1.1em;
+  width: 0.5em;
+  height: 1em;
   vertical-align: text-bottom;
   background: var(--accent);
-  margin-left: 2px;
-  border-radius: 2px;
+  margin-inline-start: var(--space-0);
+  border-radius: var(--radius-sm);
   animation: caret-blink 1s steps(2) infinite;
 }
 
@@ -512,7 +536,8 @@ a.msg-file .msg-file-icon {
 /* ---- Input mengambang: kartu penuh dengan kontrol di dalam ---- */
 .chat-inputbar {
   flex-shrink: 0;
-  padding: 0 var(--space-5) var(--space-4);
+  /* Safe-area: address bar & notch mobile (aturan 15). */
+  padding: 0 var(--space-5) calc(var(--space-4) + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -586,16 +611,16 @@ a.msg-file .msg-file-icon {
   width: 100%;
   max-width: var(--chat-max-width);
   margin-inline: auto;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  border: 1px solid var(--border-input);
   border-radius: var(--radius-xl);
   padding: var(--space-2);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
 }
 
 .chat-inputbox:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .chat-input {
@@ -605,14 +630,14 @@ a.msg-file .msg-file-icon {
   background: transparent;
   color: var(--text-primary);
   padding: var(--space-2) var(--space-2);
-  font-size: var(--fs-md);
+  font-size: var(--fs-chat);
   font-family: inherit;
   line-height: var(--lh-normal);
-  max-height: 200px;
+  max-height: var(--composer-max-height);
 }
 
 .chat-input:focus {
-  outline: none;
+  outline: none; /* sah: ring disediakan :focus-within di .chat-inputbox (aturan 5) */
 }
 
 .chat-input::placeholder {
@@ -713,12 +738,12 @@ a.msg-file .msg-file-icon {
 
 .chat-plus-form input {
   height: 38px;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border-input);
   border-radius: var(--radius-md);
   background: var(--bg-input);
   color: var(--text-primary);
   padding: 0 var(--space-3);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-chat);
 }
 
 .chat-plus-form input:focus {
@@ -800,8 +825,39 @@ a.msg-file .msg-file-icon {
 }
 
 .chat-send:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: default;
+}
+
+/* Tombol Berhenti selama stream (v2: Kirim ↔ Berhenti). */
+.chat-send-stop {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+.chat-send-stop:hover {
+  background: var(--bg-hover);
+}
+
+/* Tombol aksi pesan — selalu tampak (aturan 9), bukan hover-only. */
+.msg-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: flex-start;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+  margin-top: var(--space-0);
+}
+
+.msg-action:hover {
+  background: var(--hover-tint);
+  color: var(--text-primary);
 }
 
 .chat-hint {
@@ -939,7 +995,7 @@ a.msg-file .msg-file-icon {
   }
 
   .chat-inputbar {
-    padding: 0 var(--space-3) var(--space-3);
+    padding: 0 var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
   }
 
   .msg-user-text {

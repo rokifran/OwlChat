@@ -14,6 +14,9 @@ import {
   FileCode,
   File,
   ArrowUp,
+  Square,
+  Copy,
+  Check,
   ChevronDown,
 } from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
@@ -44,6 +47,38 @@ function UsageFooter({
         </span>
       )}
     </div>
+  );
+}
+
+// Tombol aksi pesan — selalu tampak (aturan 9: jangan hover-only).
+function MessageActions({ content }: { content: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(content);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = content;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <button type="button" className="msg-action" onClick={() => void copy()}>
+      {copied ? (
+        <>
+          <Check className="icon" size={13} aria-hidden="true" /> Tersalin
+        </>
+      ) : (
+        <>
+          <Copy className="icon" size={13} aria-hidden="true" /> Salin
+        </>
+      )}
+    </button>
   );
 }
 
@@ -111,6 +146,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     messages,
     stream,
     send,
+    stopStream,
     activeChatId,
     quotaWarning,
     quotaBlocked,
@@ -213,10 +249,10 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [messages, stream.streamContent]);
 
-  // Textarea tumbuh otomatis mengikuti isi (maks ~10 baris).
+  // Textarea tumbuh otomatis mengikuti isi — batas dari token layout v2.
   function autoGrow(el: HTMLTextAreaElement) {
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -265,7 +301,14 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
           </button>
         </div>
       )}
-      <div className="chat-scroll" ref={scrollRef} onScroll={handleCpScroll}>
+      <div
+        className="chat-scroll"
+        ref={scrollRef}
+        onScroll={handleCpScroll}
+        role="log"
+        aria-live="polite"
+        aria-busy={stream.streaming || undefined}
+      >
         {!activeChatId && messages.length === 0 && !stream.streaming && (
           <div className="chat-empty">
             <div className="chat-empty-logo" aria-hidden="true">
@@ -275,6 +318,26 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
             <p className="chat-empty-sub">
               Tanyakan apa saja, atau lampirkan PDF/DOCX/Excel untuk diolah.
             </p>
+            <div className="chat-empty-suggest">
+              {[
+                'Ringkas dokumen yang kusisipkan',
+                'Buat diagram alur dari deskripsiku',
+                'Jelaskan kode di tautan ini',
+                'Bantu menulis email balasan',
+              ].map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className="chat-suggest"
+                  onClick={() => {
+                    setInput(s);
+                    textareaRef.current?.focus();
+                  }}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
           </div>
         )}
         {messages.map((m) => {
@@ -353,6 +416,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                     />
                   ))}
                   <UsageFooter model={m.model} usage={m.usage} toolCalls={m.toolCalls} />
+                  <MessageActions content={m.content} />
                 </>
               )}
             </div>
@@ -580,7 +644,9 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
               autoGrow(e.target);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              // isComposing: IME (Jepang/Mandarin/Korea, keyboard prediktif) —
+              // Enter di dalam komposisi bukan perintah kirim.
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 void onSubmit(e);
               }
@@ -588,13 +654,26 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
             placeholder="Tulis pesan…"
             rows={1}
           />
-          <button
-            className="chat-send"
-            disabled={!input.trim() || stream.streaming}
-            aria-label="Kirim"
-          >
-            <ArrowUp size={18} aria-hidden="true" />
-          </button>
+          {stream.streaming ? (
+            <button
+              type="button"
+              className="chat-send chat-send-stop"
+              onClick={stopStream}
+              aria-label="Berhenti"
+              title="Berhenti"
+            >
+              <Square size={16} aria-hidden="true" fill="currentColor" />
+            </button>
+          ) : (
+            <button
+              className="chat-send"
+              disabled={!input.trim()}
+              aria-label="Kirim"
+              aria-disabled={!input.trim()}
+            >
+              <ArrowUp size={18} aria-hidden="true" />
+            </button>
+          )}
         </div>
         <p className="chat-hint">OwlChat bisa keliru — periksa informasi penting.</p>
       </form>

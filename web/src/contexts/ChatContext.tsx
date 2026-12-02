@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from './AuthContext';
 import type { PreviewFile } from '../components/PreviewPanel';
@@ -77,6 +77,8 @@ interface ChatState {
   newChat: () => void;
   deleteChat: (id: number) => Promise<void>;
   send: (content: string) => Promise<void>;
+  /** Hentikan stream berjalan — konten parsial disimpan sebagai jawaban. */
+  stopStream: () => void;
 }
 
 const ChatContext = createContext<ChatState | null>(null);
@@ -93,6 +95,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     thinking: '',
     steps: [],
   });
+  // Controller stream aktif — di-abort oleh stopStream().
+  const abortRef = useRef<AbortController | null>(null);
   const [defaultModel] = useState(
     () => localStorage.getItem('owlchat_model') ?? ''
   );
@@ -318,10 +322,16 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setMessages((m) => [...m, localUser]);
       setStream({ streaming: true, streamContent: '', streamModel: null, thinking: '', steps: [] });
 
+      const ac = new AbortController();
+      abortRef.current = ac;
+      // `full` di luar try — stopStream() membaca parsialnya di catch.
+      let full = '';
+
       try {
         const r = await fetch('/api/chat/stream', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: ac.signal,
           body: JSON.stringify({
             chatId,
             model: model || undefined,
@@ -357,7 +367,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         const reader = r.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
-        let full = '';
         let finalModel: string | null = null;
         let usage: ChatMessage['usage'] = null;
         let doneFiles: PreviewFile[] = [];
@@ -426,6 +435,25 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         // Buka pratinjau otomatis kalau tool menghasilkan file.
         if (doneFiles.length > 0) setPreviewFile(doneFiles[0]!);
       } catch {
+        // Stop oleh user: simpan jawaban parsial sebagai pesan biasa, bukan error.
+        if (ac.signal.aborted) {
+          setMessages((m) =>
+            full.trim()
+              ? [
+                  ...m,
+                  {
+                    id: Date.now(),
+                    role: 'assistant' as const,
+                    content: `${full}\n\n_(dihentikan)_`,
+                    model: null,
+                    usage: null,
+                    createdAt: new Date().toISOString(),
+                  },
+                ]
+              : m
+          );
+          return;
+        }
         // fetch/reader lempar (jaringan putus di sisi klien) — tanpa catch,
         // send() gagal senyap dan user tidak tahu harus menyambung.
         setMessages((m) => [
@@ -460,6 +488,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         activeChatId,
         messages,
         stream,
+        stopStream: () => abortRef.current?.abort(),
         defaultModel,
         models,
         favorites,
