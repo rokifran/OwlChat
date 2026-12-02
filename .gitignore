@@ -25,6 +25,23 @@ AGENTS.md
 .codeium/
 .aider*
 .graphifyrc
-.catatan-pribadi/
+# Agent config files (code-review-graph dst.)
+opencode.jsonc
+.mcp.json
+.mcp/
+.qoder/
+.kiro/
+.codex/
+.codebuddy/
+.cursorrules
+.windsurfrules
+CLAUDE.md
+GEMINI.md
+CODEBUDDY.md
+QODER.md
+.github/instructions/
+.ticket/
 
 .venv/
+# Added by code-review-graph
+.code-review-graph/
