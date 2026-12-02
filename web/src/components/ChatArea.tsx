@@ -159,6 +159,8 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     setPreviewFile,
   } = useChat();
   const [input, setInput] = useState('');
+  // Dropzone overlay: true saat file sedang diseret di atas area chat.
+  const [dragging, setDragging] = useState(false);
   // Lampiran tautan & pin skill dikelola di context (dipakai saat kirim).
   const chatCtx = useChat();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -264,8 +266,37 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     await send(content);
   }
 
+  // ---- Drag & drop file ke area chat (T14) ----
+  // Gate 'Files': drag teks/blok internal tidak memunculkan overlay.
+  const onChatDragOver = (e: React.DragEvent) => {
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    setDragging(true);
+  };
+  // contains(relatedTarget): event bubble dari anak — jangan flicker saat
+  // kursor lewat elemen dalam; null (keluar window) → overlay mati.
+  const onChatDragLeave = (e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+  };
+  const onChatDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    if (e.dataTransfer.files.length) void addFiles(e.dataTransfer.files);
+  };
+
   return (
-    <main className="chat">
+    <main
+      className="chat"
+      onDragOver={onChatDragOver}
+      onDragLeave={onChatDragLeave}
+      onDrop={onChatDrop}
+    >
+      {dragging && (
+        <div className="chat-dropzone" role="status">
+          Lepaskan file untuk melampirkan
+        </div>
+      )}
       <header className="chat-top">
         <button className="chat-menu" aria-label="Buka menu" onClick={onOpenMenu}>
           <Menu className="icon" size={18} aria-hidden="true" />
@@ -649,6 +680,16 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 void onSubmit(e);
+              }
+            }}
+            onPaste={(e) => {
+              // Paste file dari clipboard (screenshot dsb.) → alur addFiles
+              // yang sama. Tanpa preventDefault saat kosong — paste teks
+              // dan IME tetap berjalan normal.
+              const files = e.clipboardData.files;
+              if (files.length) {
+                e.preventDefault();
+                void addFiles(files);
               }
             }}
             placeholder="Tulis pesan…"

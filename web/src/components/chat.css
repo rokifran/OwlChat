@@ -100,6 +100,23 @@
   min-height: 0;
 }
 
+/* ---- Overlay dropzone (T14): saat file diseret ke area chat ---- */
+/* z-index --z-chat-float: pola T13, di bawah drawer sidebar. Tanpa animasi. */
+.chat-dropzone {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-chat-float);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg-elevated) 85%, transparent);
+  border: 2px dashed var(--border-input);
+  color: var(--text-secondary);
+  font-size: var(--fs-md);
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
+}
+
 /* ---- Empty state ---- */
 .chat-empty {
   margin: auto;

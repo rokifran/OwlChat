@@ -135,14 +135,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const errors: string[] = [];
     for (const f of Array.from(list)) {
       const fd = new FormData();
-      fd.append('file', f);
+      // Paste screenshot: clipboard image tanpa nama — label minimal.
+      fd.append('file', f, f.name || 'paste.png');
       const r = await fetch('/api/files/upload', { method: 'POST', body: fd });
       if (r.ok) {
         const d = (await r.json()) as { file: PreviewFile };
         setPendingFiles((p) => [...p, d.file]);
       } else {
         const d = (await r.json().catch(() => null)) as { error?: string } | null;
-        errors.push(`${f.name}: ${d?.error ?? `gagal (${r.status})`}`);
+        errors.push(`${f.name || 'paste.png'}: ${d?.error ?? `gagal (${r.status})`}`);
       }
     }
     if (errors.length) setUploadError(errors.join('\n'));
