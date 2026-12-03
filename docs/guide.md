@@ -1,12 +1,12 @@
-# Panduan penggunaan OwlChat
+# OwlChat Usage Guide
 
-Panduan harian: setup pertama, chat, alat, dan admin. Untuk deploy produksi
-(Docker + Cloudflare Tunnel) lihat [docker/README.md](../docker/README.md).
-Untuk keputusan desain lihat [docs/WHY.md](WHY.md).
+Daily guide: first setup, chat, tools, and admin. For production deployment
+(Docker + Cloudflare Tunnel) see [docker/README.md](../docker/README.md). For
+design decisions see [docs/WHY.md](WHY.md).
 
 ---
 
-## 1. Setup pertama
+## 1. First setup
 
 ### Development
 
@@ -14,161 +14,164 @@ Untuk keputusan desain lihat [docs/WHY.md](WHY.md).
 git clone <repo-url> owlchat
 cd owlchat
 pnpm install
-cp .env.example .env    # isi AUTH_SECRET dan ADMIN_PASSWORD
-pnpm dev                # API di :3000 + build web watch
+cp .env.example .env    # fill in AUTH_SECRET and ADMIN_PASSWORD
+pnpm dev                # API on :3000 + web build watch
 ```
 
-Buka `http://localhost:3000`. Kalau halaman kosong, jalankan `pnpm build:web`
-sekali dulu (`dist/` belum ada).
+Open `http://localhost:3000`. If the page is blank, run `pnpm build:web` once
+first (`dist/` doesn't exist yet).
 
 ### Production (Docker)
 
 ```bash
 cd docker
 cp .env.example .env && nano .env   # AUTH_SECRET, ADMIN_PASSWORD, ROUTER_API_KEY
-docker compose up -d --build        # jalan di 127.0.0.1:3100
+docker compose up -d --build        # runs on 127.0.0.1:3100
 ```
 
-Detail lengkap (swap, Cloudflare Tunnel, backup) ada di
+Full details (swap, Cloudflare Tunnel, backups) are in
 [docker/README.md](../docker/README.md).
 
-### Masuk pertama kali
+### First login
 
-Akun admin dibuat otomatis pada start pertama, dari `ADMIN_USERNAME`
-(default `admin`) dan `ADMIN_PASSWORD` di `.env`. Login, lalu segera ganti
-password di **Pengaturan → Akun**: `ADMIN_PASSWORD` hanya dipakai sekali,
-setelah itu password tersimpan (ter-hash) di database.
+The admin account is created automatically on first start, from
+`ADMIN_USERNAME` (default `admin`) and `ADMIN_PASSWORD` in `.env`. Log in, then
+immediately change the password in **Pengaturan → Akun**: `ADMIN_PASSWORD` is
+used only once; afterwards the password is stored (hashed) in the database.
 
-![Halaman login](screenshots/login.png)
+![Login page](screenshots/login.png)
 
 ---
 
-## 2. Sambungkan provider LLM (admin)
+## 2. Connect an LLM provider (admin)
 
-OwlChat pakai API apa pun yang kompatibel OpenAI (OpenRouter, OpenAI, Ollama,
-vLLM, dsb.). Ada dua jalur:
+OwlChat works with any OpenAI-compatible API (OpenRouter, OpenAI, Ollama,
+vLLM, etc.). Two paths:
 
-1. **Default dari env**: isi `ROUTER_BASE_URL` + `ROUTER_API_KEY` di `.env`.
-   Modelnya tampil tanpa prefiks.
-2. **Lewat dashboard**: **Pengaturan → Admin → Provider & Harga**: isi nama,
-   endpoint, dan API key (dienkripsi saat disimpan), klik **Tambah**, lalu
-   **aktifkan** lewat switch di tabel. Tombol **Uji** (ikon labu) mengetes
-   koneksi dan menghitung berapa model yang tersedia.
+1. **Default from env**: fill `ROUTER_BASE_URL` + `ROUTER_API_KEY` in `.env`.
+   Models appear without prefixes.
+2. **Via dashboard**: **Pengaturan → Admin → Provider & Harga**: fill in the
+   name, endpoint, and API key (encrypted at rest), click **Tambah**, then
+   **activate** it via the switch in the table. The **Uji** button (flask icon)
+   tests the connection and counts how many models are available.
 
-Harga model bisa diisi manual atau klik **Sinkronkan otomatis** untuk menarik
-harga OpenRouter. Harga dipakai untuk menghitung pemakaian & kuota.
+Model prices can be entered manually, or click **Sinkronkan otomatis** to pull
+OpenRouter prices. Prices are used to compute usage & quota.
 
 ![Admin provider](screenshots/admin-provider.png)
 
 ---
 
-## 3. Buat akun keluarga (admin)
+## 3. Create family accounts (admin)
 
-**Pengaturan → Admin → User**: isi username + password, klik **Buat akun**.
-Untuk tiap user:
+**Pengaturan → Admin → User**: fill username + password, click **Buat akun**.
+For each user:
 
-- **Set batas** (ikon gauge): batas biaya harian/mingguan/bulanan USD.
-  ≥80% muncul peringatan, ≥100% chat diblokir sampai batas berubah.
-- **Set model** (ikon checklist): allowlist model; kosong = semua model.
-- **Switch aktif**: bekukan akun tanpa menghapusnya.
-- **Hapus** (ikon tong sampah): menghapus akun beserta semua chat & filenya,
-  dengan dialog konfirmasi.
+- **Set batas** (gauge icon): daily/weekly/monthly spending cap in USD.
+  ≥80% shows a warning, ≥100% blocks chat until the cap is raised.
+- **Set model** (checklist icon): model allowlist; empty = all models.
+- **Active switch**: freeze an account without deleting it.
+- **Hapus** (trash icon): deletes the account along with all its chats &
+  files, with a confirmation dialog.
 
-![Dashboard admin](screenshots/admin-users.png)
-
----
-
-## 4. Chat sehari-hari
-
-- **Chat baru** di sidebar; riwayat dikelompokkan Hari ini / Kemarin / 7 hari /
-  Lebih lama. Hover item → tombol hapus (dengan konfirmasi).
-- **Kirim**: Enter. Baris baru: Shift+Enter. Saat jawaban mengalir, tombol
-  kirim berubah jadi **Berhenti**.
-- **Lampiran**: tombol `+`, drag & drop, atau paste (Ctrl/⌘+V). PDF, DOCX,
-  XLSX, gambar, teks. Kontennya jadi konteks jawaban.
-- **Salin** jawaban, **ubah** pesan, dan beri reaksi 👍/👎 di bawah tiap pesan.
-- Model dan tingkat reasoning (effort) dipilih di header.
-- Prompt saran muncul saat chat kosong; klik untuk memulai.
-
-![Chat OwlChat](screenshots/chat.png)
+![Admin dashboard](screenshots/admin-users.png)
 
 ---
 
-## 5. Alat bawaan & pencarian web
+## 4. Everyday chat
 
-Saat kamu bertanya, model boleh memakai alat bawaan secara otomatis:
+- **Chat baru** in the sidebar; history grouped by Today / Yesterday / 7 days
+  / Older. Hover an item → delete button (with confirmation).
+- **Send**: Enter. New line: Shift+Enter. While the answer streams, the send
+  button becomes **Berhenti**.
+- **Attachments**: the `+` button, drag & drop, or paste (Ctrl/⌘+V). PDF,
+  DOCX, XLSX, images, text. Their content becomes context for the answer.
+- **Copy** answers, **edit** messages, and react 👍/👎 below each message.
+- Model and reasoning effort are selected in the header.
+- Suggested prompts appear when the chat is empty; click to start.
 
-- **Dokumen & spreadsheet**: baca/isi PDF, DOCX, XLSX (mis. "isi nama, NIM,
-  judul di CoverJurnall.docx").
-- **Diagram & SVG**: diagram alur, mermaid, SVG yang bisa diunduh.
-- **Baca halaman web**: tempel URL, isinya dibaca.
-- **Kode**: eksekusi Python kecil di server.
-- **Pencarian web**: konfigurasi di **Pengaturan → Admin → Mesin pencari**:
-  DuckDuckGo (gratis, bawaan) atau SearXNG/Brave/Exa/Tavily dengan API key.
-
----
-
-## 6. Tool MCP & kredensial
-
-- **Admin** mendaftarkan MCP server eksternal (perintah stdio, mis.
-  `npx -y @modelcontextprotocol/server-github`) di
-  **Pengaturan → Admin → MCP & Skill**, termasuk field kredensial yang
-  dibutuhkan (tandai **wajib** agar user tak bisa aktifkan sebelum mengisi).
-- **User** mengaktifkan lewat switch di **Pengaturan → Tool & Skill**. Kalau
-  server butuh kredensial, tombol **Kredensial** membuka form pengisian.
-  Nilai tersimpan terenkripsi di server dan tidak ditampilkan lagi.
-- Koneksi bisa dilihat admin di tabel **Koneksi MCP aktif** (status, jumlah
-  tool, terakhir dipakai).
-
-## 7. Skill
-
-Skill = instruksi multi-file yang bisa ditempel ke chat. Admin memasang lewat
-teks markdown, upload `.md`/`.zip`, atau `npx skills add …` dari GitHub
-(**Pengaturan → Admin → MCP & Skill → Skill**). User mengaktifkan per skill
-di **Pengaturan → Tool & Skill → Skill**. Skill berisi script ditandai
-**warn**: script disimpan, tidak dieksekusi.
-
-## 8. Memori
-
-**Pengaturan → Memori**: switch aktif membuat asisten mengingat fakta tentang
-kamu lintas percakapan ("ingat aku guru fisika"). Matikan kapan saja.
+![OwlChat chat](screenshots/chat.png)
 
 ---
 
-## 9. Pemakaian & kuota
+## 5. Built-in tools & web search
 
-- **Pengaturan → Pemakaian**: estimasi biaya + bar pemakaian per periode.
-- **Popover username** di sidebar: ringkasan harian, memori, tema,
-  pintasan ke pengaturan.
+When you ask a question, the model may use built-in tools automatically:
 
-![Pengaturan & pemakaian](screenshots/settings.png)
+- **Documents & spreadsheets**: read/fill PDF, DOCX, XLSX (e.g. "fill in the
+  name, student ID, and title in CoverJurnall.docx").
+- **Diagrams & SVG**: flowcharts, mermaid, downloadable SVG.
+- **Web page reading**: paste a URL, its content is read.
+- **Code**: small Python execution on the server.
+- **Web search**: configured in **Pengaturan → Admin → Mesin pencari**:
+  DuckDuckGo (free, default) or SearXNG/Brave/Exa/Tavily with API keys.
 
-![Popover user](screenshots/user-popover.png)
+---
 
-## 10. Tema
+## 6. MCP tools & credentials
 
-Tiga pilihan: **Sistem / Terang / Gelap** (di popover username). Tersimpan per
-browser; mode gelap tanpa kedip saat muat.
+- **Admin** registers external MCP servers (stdio commands, e.g.
+  `npx -y @modelcontextprotocol/server-github`) in
+  **Pengaturan → Admin → MCP & Skill**, including any credential fields they
+  need (mark them **wajib** so users can't activate the server before filling
+  them in).
+- **Users** activate them via the switch in **Pengaturan → Tool & Skill**.
+  If a server needs credentials, the **Kredensial** button opens the fill-in
+  form. Values are stored encrypted on the server and never shown again.
+- Connections can be reviewed by the admin in the **Koneksi MCP aktif** table
+  (status, tool count, last used).
+
+## 7. Skills
+
+Skills = multi-file instruction packs attachable to chats. The admin installs
+them via markdown text, `.md`/`.zip` upload, or `npx skills add …` from GitHub
+(**Pengaturan → Admin → MCP & Skill → Skill**). Users activate them per skill
+in **Pengaturan → Tool & Skill → Skill**. Skills containing scripts are marked
+**warn**: scripts are stored, never executed.
+
+## 8. Memory
+
+**Pengaturan → Memori**: the active switch lets the assistant remember facts
+about you across conversations ("remember I'm a physics teacher"). Turn off
+anytime.
+
+---
+
+## 9. Usage & quota
+
+- **Pengaturan → Pemakaian**: estimated cost + usage bars per period.
+- **Username popover** in the sidebar: daily summary, memory, theme,
+  shortcuts to settings.
+
+![Settings & usage](screenshots/settings.png)
+
+![User popover](screenshots/user-popover.png)
+
+## 10. Theme
+
+Three options: **Sistem / Terang / Gelap** (in the username popover). Stored
+per browser; dark mode without flash on load.
 
 ---
 
 ## 11. Backup & update
 
-- **Backup**: database SQLite di `DATA_DIR` (`data/owlchat.db` di compose).
-  Pakai `sqlite3 data/owlchat.db ".backup 'backup.db'"`, aman saat server
-  jalan. `cp` langsung berisiko korup. Upload user ada di `DATA_DIR/uploads/`.
-- **Update**: `git pull && docker compose up -d --build` (di VPS) atau
-  `pnpm build && pnpm start` (development). Migrasi DB berjalan otomatis saat
-  start, berurutan, tidak pernah di-rollback otomatis.
-- **Ganti API key**: Admin Dashboard → Provider → **Edit** (ikon pensil);
-  kosongkan field key = key lama tetap.
+- **Backup**: the SQLite database lives in `DATA_DIR` (`data/owlchat.db` in
+  compose). Use `sqlite3 data/owlchat.db ".backup 'backup.db'"` — safe while
+  the server runs. Direct `cp` risks corruption. User uploads live in
+  `DATA_DIR/uploads/`.
+- **Update**: `git pull && docker compose up -d --build` (on the VPS) or
+  `pnpm build && pnpm start` (development). DB migrations run automatically at
+  start, in order, never rolled back automatically.
+- **Rotate API key**: Admin Dashboard → Provider → **Edit** (pencil icon);
+  leaving the key field empty keeps the old key.
 
-## 12. Masalah umum
+## 12. Common issues
 
-| Gejala                      | Sebab & solusi                                                                                                                                                                                            |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chat diblokir "batas habis" | Kuota periode itu penuh. Admin menaikkan batas lewat **Set batas**, atau tunggu periode baru.                                                                                                             |
-| Tidak ada model di pemilih  | Belum ada provider aktif, atau user di-allowlist model tertentu. Cek **Provider & Harga** dan **Set model**.                                                                                              |
-| MCP gagal tersambung        | Perintah stdio salah atau kredensial belum lengkap. Lihat tabel **Koneksi MCP aktif** kolom error, isi kredensial lewat tombol **Kredensial**.                                                            |
-| Pencarian web kosong        | Mesin pencari butuh key tapi belum diisi. Buka **Admin → Mesin pencari**.                                                                                                                                 |
-| Lupa password admin         | Password tersimpan ter-hash, tidak bisa dilihat kembali. Belum ada CLI reset bawaan. Opsi: edit tabel `users` di DB secara manual, atau hapus `DATA_DIR` untuk mulai dari nol (**menghapus semua data**). |
+| Symptom                       | Cause & fix                                                                                                                                                                                               |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chat blocked "batas habis"    | That period's quota is full. The admin raises the cap via **Set batas**, or wait for a new period.                                                                                                        |
+| No models in the picker       | No active provider, or the user has a model allowlist. Check **Provider & Harga** and **Set model**.                                                                                                      |
+| MCP fails to connect          | Wrong stdio command or incomplete credentials. See the error column in the **Koneksi MCP aktif** table and fill in credentials via the **Kredensial** button.                                             |
+| Web search returns nothing    | The search engine needs a key that hasn't been filled in. Open **Admin → Mesin pencari**.                                                                                                                 |
+| Forgot admin password         | The password is stored hashed, not recoverable. No built-in reset CLI. Options: edit the `users` table in the DB manually, or delete `DATA_DIR` to start over (**wipes all data**).                        |

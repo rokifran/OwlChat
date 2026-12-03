@@ -13,7 +13,7 @@ tools via MCP, and an admin dashboard, all on a small VPS (2 CPU / 2 GB).
 | ![Chat OwlChat](docs/screenshots/chat.png)               | ![Popover user](docs/screenshots/user-popover.png)   |
 | ![Pengaturan & pemakaian](docs/screenshots/settings.png) | ![Dashboard admin](docs/screenshots/admin-users.png) |
 
-New here? Start with the [usage guide (ID)](docs/guide.md) — first login,
+New here? Start with the [usage guide](docs/guide.md) — first login,
 connecting a provider, creating family accounts, and everyday chat.
 
 ## Features
