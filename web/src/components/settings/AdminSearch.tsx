@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import PasswordInput from '../PasswordInput';
 import { SEARCH_PROVIDERS, type SearchConfigData } from './shared';
 import '../usage.css';
 
@@ -63,19 +65,22 @@ export function SearchAdmin() {
           void simpan(cfg.provider);
         }}
       >
-        <select
-          value={cfg.provider}
-          onChange={(e) => {
-            setCfg({ ...cfg, provider: e.target.value });
-            void simpan(e.target.value);
-          }}
-        >
-          {SEARCH_PROVIDERS.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
-        </select>
+        <span className="usage-select-wrap">
+          <select
+            value={cfg.provider}
+            onChange={(e) => {
+              setCfg({ ...cfg, provider: e.target.value });
+              void simpan(e.target.value);
+            }}
+          >
+            {SEARCH_PROVIDERS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="usage-select-chevron" size={16} aria-hidden="true" />
+        </span>
         {cfg.provider === 'searxng' && (
           <input
             value={searxngUrl}
@@ -84,27 +89,24 @@ export function SearchAdmin() {
           />
         )}
         {cfg.provider === 'brave' && (
-          <input
+          <PasswordInput
             value={braveKey}
             onChange={(e) => setBraveKey(e.target.value)}
             placeholder={cfg.hasBrave ? 'key sudah tersimpan — biarkan kosong untuk tetap' : 'BRAVE_API_KEY'}
-            type="password"
           />
         )}
         {cfg.provider === 'exa' && (
-          <input
+          <PasswordInput
             value={exaKey}
             onChange={(e) => setExaKey(e.target.value)}
             placeholder={cfg.hasExa ? 'key sudah tersimpan — biarkan kosong untuk tetap' : 'EXA_API_KEY'}
-            type="password"
           />
         )}
         {cfg.provider === 'tavily' && (
-          <input
+          <PasswordInput
             value={tavilyKey}
             onChange={(e) => setTavilyKey(e.target.value)}
             placeholder={cfg.hasTavily ? 'key sudah tersimpan — biarkan kosong untuk tetap' : 'TAVILY_API_KEY'}
-            type="password"
           />
         )}
         <button type="submit">Simpan</button>

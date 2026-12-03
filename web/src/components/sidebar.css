@@ -85,6 +85,11 @@
   flex: 1;
 }
 
+/* Dua warna wordmark (T18): Owl netral, Chat aksen terracotta AA-safe. */
+.sidebar-name-accent {
+  color: var(--accent-text);
+}
+
 /* Logo rail (T16): SVG icon, ukuran mengikuti marka brand — lebih besar dari teks. */
 .sidebar-owl {
   inline-size: 24px;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Crown, Shield } from 'lucide-react';
+import { Crown, Shield, Trash2, X } from 'lucide-react';
+import ConfirmDialog from '../ConfirmDialog';
 import { usd } from './shared';
 import '../usage.css';
 
@@ -27,6 +28,8 @@ export function AdminUsers() {
   const [modelUser, setModelUser] = useState<{ id: number; username: string } | null>(null);
   const [modelList, setModelList] = useState<string[] | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
+  // Dialog konfirmasi hapus user (pengganti confirm() native).
+  const [hapusTarget, setHapusTarget] = useState<{ id: number; username: string } | null>(null);
   // Pencarian model di dialog allowlist (case-insensitive).
   const [query, setQuery] = useState('');
 
@@ -141,14 +144,14 @@ export function AdminUsers() {
     void load();
   }
 
-  async function hapus(user: { id: number; username: string }) {
-    if (!confirm(`Hapus akun "${user.username}" beserta semua chat & filenya? Tidak bisa dibatalkan.`)) return;
-    const r = await fetch(`/api/admin/users/${user.id}`, { method: 'DELETE' });
+  async function hapus(u: { id: number; username: string }) {
+    const r = await fetch(`/api/admin/users/${u.id}`, { method: 'DELETE' });
     if (!r.ok) {
       const d = (await r.json()) as { error?: string };
       setError(d.error ?? 'Gagal menghapus user');
       return;
     }
+    setHapusTarget(null);
     setError(null);
     void load();
   }
@@ -202,8 +205,13 @@ export function AdminUsers() {
                 <button onClick={() => openLimit(u)}>Set batas</button>
                 <button onClick={() => void openModels(u)}>Set model</button>
                 {!u.isAdmin && (
-                  <button className="usage-danger" onClick={() => void hapus(u)}>
-                    Hapus
+                  <button
+                    className="usage-danger usage-icon-btn"
+                    aria-label={`Hapus akun ${u.username}`}
+                    title="Hapus"
+                    onClick={() => setHapusTarget(u)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
                   </button>
                 )}
               </td>
@@ -222,7 +230,7 @@ export function AdminUsers() {
             <header className="usage-dialog-head">
               <h4>Batas biaya — {limitUser.username}</h4>
               <button type="button" className="usage-dialog-close" aria-label="Tutup" onClick={() => setLimitUser(null)}>
-                ×
+                <X size={16} aria-hidden="true" />
               </button>
             </header>
             <div className="usage-dialog-grid">
@@ -278,7 +286,7 @@ export function AdminUsers() {
             <header className="usage-dialog-head">
               <h4>Model yang diizinkan — {modelUser.username}</h4>
               <button type="button" className="usage-dialog-close" aria-label="Tutup" onClick={() => setModelUser(null)}>
-                ×
+                <X size={16} aria-hidden="true" />
               </button>
             </header>
             <input
@@ -330,6 +338,14 @@ export function AdminUsers() {
             </div>
           </form>
         </div>
+      )}
+      {hapusTarget && (
+        <ConfirmDialog
+          title={`Hapus akun "${hapusTarget.username}"?`}
+          description="Beserta semua chat & filenya — tidak bisa dibatalkan."
+          onConfirm={() => void hapus(hapusTarget)}
+          onCancel={() => setHapusTarget(null)}
+        />
       )}
     </div>
   );

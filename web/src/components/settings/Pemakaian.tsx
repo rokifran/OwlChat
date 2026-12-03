@@ -16,29 +16,40 @@ export function MyUsage() {
         <tr>
           <th>Periode</th>
           <th>Estimasi biaya</th>
-          <th>Batas</th>
-          <th>Status</th>
+          <th>Pemakaian</th>
         </tr>
       </thead>
       <tbody>
         {(['daily', 'weekly', 'monthly'] as const).map((p) => {
-          const limit = data.limits[p];
+          const limit = data.limits[p] ?? 0;
           const spent = data.spent[p] ?? 0;
           const pct = limit ? (spent / limit) * 100 : null;
           return (
             <tr key={p}>
               <td>{PERIOD_LABEL[p]}</td>
               <td>{usd(spent)}</td>
-              <td>{limit ? usd(limit) : '—'}</td>
               <td>
                 {pct == null ? (
                   <span className="usage-ok">tanpa batas</span>
-                ) : pct >= 100 ? (
-                  <span className="usage-over">habis ({pct.toFixed(0)}%)</span>
-                ) : pct >= 80 ? (
-                  <span className="usage-warn">{pct.toFixed(0)}%</span>
                 ) : (
-                  <span className="usage-ok">{pct.toFixed(0)}%</span>
+                  <span className="usage-meter-cell">
+                    <span
+                      className={`usage-meter${pct >= 100 ? ' over' : ''}`}
+                      role="meter"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(pct)}
+                      aria-label={`${PERIOD_LABEL[p]}: ${usd(spent)} dari batas ${usd(limit)}`}
+                    >
+                      <span
+                        className={`usage-meter-fill${pct >= 100 ? ' over' : pct >= 80 ? ' warn' : ''}`}
+                        style={{ inlineSize: `${Math.min(pct, 100)}%` }}
+                      />
+                    </span>
+                    <span>
+                      {usd(spent)} / {usd(limit)} · {pct >= 100 ? 'habis' : `${pct.toFixed(0)}%`}
+                    </span>
+                  </span>
                 )}
               </td>
             </tr>

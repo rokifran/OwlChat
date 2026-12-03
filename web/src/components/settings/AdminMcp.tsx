@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { Pencil, Trash2, X } from 'lucide-react';
+import ConfirmDialog from '../ConfirmDialog';
 import { lalu, type CredentialField, type McpConn, type McpServer } from './shared';
 import '../usage.css';
 
@@ -9,6 +11,8 @@ export function McpAdmin() {
   const [command, setCommand] = useState('');
   const [creds, setCreds] = useState<CredentialField[]>([]);
   const [editing, setEditing] = useState<number | null>(null);
+  // Dialog konfirmasi hapus (pengganti confirm() native).
+  const [hapusTarget, setHapusTarget] = useState<McpServer | null>(null);
 
   async function load() {
     const r = await fetch('/api/admin/mcp');
@@ -59,10 +63,10 @@ export function McpAdmin() {
     void load();
   }
 
-  async function remove(id: number) {
-    if (!confirm('Hapus MCP server ini?')) return;
-    await fetch(`/api/admin/mcp/${id}`, { method: 'DELETE' });
-    if (editing === id) resetForm();
+  async function remove(s: McpServer) {
+    await fetch(`/api/admin/mcp/${s.id}`, { method: 'DELETE' });
+    if (editing === s.id) resetForm();
+    setHapusTarget(null);
     void load();
   }
 
@@ -98,8 +102,17 @@ export function McpAdmin() {
                 <td>{n > 0 ? `${n} field` : '-'}</td>
                 <td>{s.enabled_count}</td>
                 <td className="usage-actions">
-                  <button onClick={() => startEdit(s)}>Edit</button>
-                  <button onClick={() => void remove(s.id)}>Hapus</button>
+                  <button className="usage-icon-btn" aria-label={`Edit ${s.name}`} title="Edit" onClick={() => startEdit(s)}>
+                    <Pencil size={14} aria-hidden="true" />
+                  </button>
+                  <button
+                    className="usage-danger usage-icon-btn"
+                    aria-label={`Hapus ${s.name}`}
+                    title="Hapus"
+                    onClick={() => setHapusTarget(s)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
                 </td>
               </tr>
             );
@@ -189,21 +202,22 @@ export function McpAdmin() {
               placeholder="Label, mis. GitHub Token"
               aria-label={`Label tampilan kredensial ${i + 1}`}
             />
-            <label className="usage-cred-editor-req" title="User harus mengisi sebelum bisa mengaktifkan MCP">
+            <label className="usage-cred-editor-req usage-switch" title="User harus mengisi sebelum bisa mengaktifkan MCP">
               <input
                 type="checkbox"
+                role="switch"
                 checked={c.required}
                 onChange={(e) => setCred(i, { required: e.target.checked })}
               />
-              wajib
+              <span>{c.required ? 'wajib' : 'opsional'}</span>
             </label>
             <button
               type="button"
-              className="usage-cred-editor-del"
+              className="usage-cred-editor-del usage-icon-btn"
               onClick={() => setCreds((cs) => cs.filter((_, j) => j !== i))}
               aria-label={`Hapus kredensial ${c.label || c.key || i + 1}`}
             >
-              ✕
+              <X size={14} aria-hidden="true" />
             </button>
           </div>
         ))}
@@ -215,6 +229,13 @@ export function McpAdmin() {
           + Tambah kredensial
         </button>
       </div>
+      {hapusTarget && (
+        <ConfirmDialog
+          title={`Hapus MCP server "${hapusTarget.name}"?`}
+          onConfirm={() => void remove(hapusTarget)}
+          onCancel={() => setHapusTarget(null)}
+        />
+      )}
     </>
   );
 }

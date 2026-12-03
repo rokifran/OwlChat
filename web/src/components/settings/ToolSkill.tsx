@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import PasswordInput from '../PasswordInput';
 import type { UserMcpServer } from './shared';
 import '../usage.css';
 
@@ -90,6 +91,7 @@ export function UserMcpToggles() {
             <label className="usage-switch">
               <input
                 type="checkbox"
+                role="switch"
                 checked={s.enabled === 1}
                 disabled={s.enabled !== 1 && !s.lengkap}
                 onChange={() => void toggle(s)}
@@ -127,8 +129,7 @@ export function UserMcpToggles() {
                     <code className="usage-mono">{f.key}</code>
                     {f.terisi && <span className="usage-cred-filled">✓ terisi</span>}
                   </span>
-                  <input
-                    type="password"
+                  <PasswordInput
                     autoComplete="off"
                     spellCheck={false}
                     aria-required={f.required}
@@ -190,7 +191,7 @@ export function UserSkillToggles() {
             {s.description && <small>{s.description}</small>}
           </span>
           <label className="usage-switch">
-            <input type="checkbox" checked={s.enabled === 1} onChange={() => void toggle(s.id)} />
+            <input type="checkbox" role="switch" checked={s.enabled === 1} onChange={() => void toggle(s.id)} />
             <span>{s.enabled ? 'aktif' : 'mati'}</span>
           </label>
         </li>

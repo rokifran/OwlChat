@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { Pencil, Trash2, TriangleAlert } from 'lucide-react';
+import ConfirmDialog from '../ConfirmDialog';
 import '../usage.css';
 
 export function PriceEditor() {
@@ -15,6 +16,8 @@ export function PriceEditor() {
   const editing = prices.some((p) => p.model === model.trim());
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  // Dialog konfirmasi hapus harga (pengganti confirm() native).
+  const [hapusTarget, setHapusTarget] = useState<string | null>(null);
 
   async function sinkron() {
     setSyncing(true);
@@ -78,8 +81,8 @@ export function PriceEditor() {
   }
 
   async function hapus(modelName: string) {
-    if (!confirm(`Hapus harga ${modelName}? Pemakaian berikutnya dihitung $0.`)) return;
     await fetch(`/api/admin/prices/${encodeURIComponent(modelName)}`, { method: 'DELETE' });
+    setHapusTarget(null);
     // Kalau yang dihapus sedang diedit, bersihkan form.
     if (model.trim() === modelName) {
       setModel('');
@@ -107,9 +110,16 @@ export function PriceEditor() {
               <td>${p.input_per_million}</td>
               <td>${p.output_per_million}</td>
               <td className="usage-actions">
-                <button onClick={() => edit(p)}>Edit</button>
-                <button className="usage-danger" onClick={() => void hapus(p.model)}>
-                  Hapus
+                <button className="usage-icon-btn" aria-label={`Edit harga ${p.model}`} title="Edit" onClick={() => edit(p)}>
+                  <Pencil size={14} aria-hidden="true" />
+                </button>
+                <button
+                  className="usage-danger usage-icon-btn"
+                  aria-label={`Hapus harga ${p.model}`}
+                  title="Hapus"
+                  onClick={() => setHapusTarget(p.model)}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
                 </button>
               </td>
             </tr>
@@ -145,6 +155,14 @@ export function PriceEditor() {
         </button>
       </form>
       {syncMsg && <p className="usage-sync-msg">{syncMsg}</p>}
+      {hapusTarget && (
+        <ConfirmDialog
+          title={`Hapus harga ${hapusTarget}?`}
+          description="Pemakaian berikutnya dihitung $0."
+          onConfirm={() => void hapus(hapusTarget)}
+          onCancel={() => setHapusTarget(null)}
+        />
+      )}
       {unpriced.length > 0 && (
         <div className="usage-unpriced">
           <p className="usage-unpriced-title">

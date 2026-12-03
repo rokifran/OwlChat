@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
+import PasswordInput from './PasswordInput';
 import { useAuth } from '../contexts/AuthContext';
 import './login.css';
 
@@ -35,8 +36,7 @@ export default function Login() {
         </label>
         <label className="login-field">
           <span>Password</span>
-          <input
-            type="password"
+          <PasswordInput
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"

@@ -25,7 +25,7 @@ export function MemoriToggle() {
             <small>Biar asisten mengingat fakta tentangmu lintas percakapan.</small>
           </span>
           <label className="usage-switch">
-            <input type="checkbox" checked={enabled} onChange={() => void toggle()} />
+            <input type="checkbox" role="switch" checked={enabled} onChange={() => void toggle()} />
             <span>{enabled ? 'aktif' : 'mati'}</span>
           </label>
         </li>

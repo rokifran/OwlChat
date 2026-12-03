@@ -363,9 +363,10 @@
   font-weight: var(--fw-semibold);
 }
 
-.usage-cred-form input[type='password'] {
+/* Input di form kredensial semuanya PasswordInput (type bisa password/text saat reveal). */
+.usage-cred-form input {
   height: var(--touch-target);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-6) 0 var(--space-3);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   background: var(--bg-input);
@@ -374,7 +375,7 @@
   letter-spacing: 0.08em;
 }
 
-.usage-cred-form input[type='password']:focus-visible {
+.usage-cred-form input:focus-visible {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent);
@@ -1009,4 +1010,179 @@
   font-size: var(--fs-xs);
   font-weight: var(--fw-regular);
   color: var(--text-tertiary);
+}
+
+/* ===== T18 UI polish ===== */
+
+/* Password reveal: wrapper input + tombol mata di ujung kanan. */
+.pw-wrap {
+  position: relative;
+  display: inline-flex;
+  width: 100%;
+  flex: 1;
+  min-width: 120px;
+}
+
+.pw-wrap input {
+  flex: 1;
+  min-width: 0;
+  padding-inline-end: var(--space-6);
+}
+
+/* Spesifisitas > .usage-form button (bg primary) yang juga match di sini. */
+.pw-wrap .pw-toggle {
+  position: absolute;
+  inset-inline-end: var(--space-1);
+  inset-block: 0;
+  inline-size: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.pw-wrap .pw-toggle:hover {
+  color: var(--text-primary);
+  background: var(--hover-tint);
+}
+
+/* Switch on/off (T18): input native di-restyle — keyboard & fokus tetap gratis.
+   Track off --bg-tertiary, on --accent; thumb --bg-elevated. Label teks
+   "aktif/mati" tetap sebagai cue non-warna (aturan 13). */
+.usage-switch input {
+  appearance: none;
+  inline-size: 44px;
+  block-size: 24px;
+  flex-shrink: 0;
+  margin: 0;
+  position: relative;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-full);
+  background: var(--bg-tertiary);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard);
+}
+
+.usage-switch input::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: var(--radius-full);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--dur-fast) var(--ease-standard);
+  /* ponytail: transform tak logis-RTL; ganti ke inset-inline saat perlu RTL */
+}
+
+.usage-switch input:checked {
+  background: var(--accent);
+  border-color: transparent;
+}
+
+.usage-switch input:checked::before {
+  transform: translateX(20px);
+}
+
+.usage-switch input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Meter pemakaian (T18): track --bg-tertiary, fill --accent/warning/danger. */
+.usage-meter-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.usage-meter {
+  inline-size: 160px;
+  max-inline-size: 100%;
+  block-size: 8px;
+  border-radius: var(--radius-full);
+  background: var(--bg-tertiary);
+  overflow: hidden;
+}
+
+.usage-meter-fill {
+  block-size: 100%;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+.usage-meter-fill.warn {
+  background: var(--warning);
+}
+
+.usage-meter-fill.over {
+  background: var(--danger);
+}
+
+/* Tombol aksi ikon-saja (Edit/Hapus/Tambah) — target sentuh 44px di mobile. */
+.usage-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 32px;
+  padding: 0;
+}
+
+@media (max-width: 767px) {
+  .usage-icon-btn {
+    inline-size: var(--touch-target);
+    block-size: var(--touch-target);
+  }
+}
+
+/* Select native di-style (bukan dropdown custom) — listbox & a11y gratis.
+   Chevron overlay dari ikon lucide, bukan data-URI warna (aturan 3). */
+.usage-select-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 140px;
+}
+
+.usage-select-wrap select {
+  inline-size: 100%;
+  height: var(--touch-target);
+  appearance: none;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  padding: 0 var(--space-6) 0 var(--space-3);
+  font-size: var(--fs-chat);
+  cursor: pointer;
+}
+
+.usage-select-wrap .usage-select-chevron {
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--text-secondary);
+}
+
+/* Label kelompok nav pengaturan (user vs admin). Nav = bg-primary,
+   --text-tertiary sah di situ (aturan 11). */
+.usage-nav-group {
+  margin: var(--space-2) var(--space-2) 0;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  pointer-events: none;
 }

@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import type { ApiProvider } from './shared';
+import ConfirmDialog from '../ConfirmDialog';
+import PasswordInput from '../PasswordInput';
 import '../usage.css';
 
 export function ProviderAdmin() {
@@ -10,6 +13,11 @@ export function ProviderAdmin() {
   const [error, setError] = useState<string | null>(null);
   // Status uji koneksi per provider id.
   const [test, setTest] = useState<Record<number, string>>({});
+  // Dialog konfirmasi hapus + dialog edit (pengganti confirm()/prompt() native).
+  const [hapusTarget, setHapusTarget] = useState<ApiProvider | null>(null);
+  const [editTarget, setEditTarget] = useState<ApiProvider | null>(null);
+  const [editUrl, setEditUrl] = useState('');
+  const [editKey, setEditKey] = useState('');
 
   async function load() {
     const r = await fetch('/api/admin/providers');
@@ -50,21 +58,26 @@ export function ProviderAdmin() {
   }
 
   async function hapus(p: ApiProvider) {
-    if (!confirm(`Hapus provider "${p.name}"? Modelnya hilang dari daftar dan semua harga model provider ini ikut terhapus.`)) return;
     await fetch(`/api/admin/providers/${p.id}`, { method: 'DELETE' });
+    setHapusTarget(null);
     void load();
   }
 
-  async function edit(p: ApiProvider) {
-    const baseUrl = prompt(`Endpoint ${p.name}:`, p.baseUrl);
-    if (baseUrl === null) return;
-    const apiKey = prompt(`API key ${p.name} (kosongkan = tidak mengubah):`, '');
-    if (apiKey === null) return;
-    await fetch(`/api/admin/providers/${p.id}`, {
+  function edit(p: ApiProvider) {
+    setEditTarget(p);
+    setEditUrl(p.baseUrl);
+    setEditKey('');
+  }
+
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTarget) return;
+    await fetch(`/api/admin/providers/${editTarget.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ baseUrl, apiKey }),
+      body: JSON.stringify({ baseUrl: editUrl, apiKey: editKey }),
     });
+    setEditTarget(null);
     void load();
   }
 
@@ -104,10 +117,17 @@ export function ProviderAdmin() {
               </td>
               <td className="usage-actions">
                 <button onClick={() => void uji(p)}>Uji</button>
-                <button onClick={() => void edit(p)}>Edit</button>
+                <button className="usage-icon-btn" aria-label={`Edit ${p.name}`} title="Edit" onClick={() => edit(p)}>
+                  <Pencil size={14} aria-hidden="true" />
+                </button>
                 <button onClick={() => void toggle(p)}>{p.isActive ? 'Matikan' : 'Aktifkan'}</button>
-                <button className="usage-danger" onClick={() => void hapus(p)}>
-                  Hapus
+                <button
+                  className="usage-danger usage-icon-btn"
+                  aria-label={`Hapus ${p.name}`}
+                  title="Hapus"
+                  onClick={() => setHapusTarget(p)}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
                 </button>
               </td>
             </tr>
@@ -132,15 +152,63 @@ export function ProviderAdmin() {
           onChange={(e) => setBaseUrl(e.target.value)}
           placeholder="endpoint, mis. https://api.openai.com/v1"
         />
-        <input
+        <PasswordInput
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
           placeholder="api key (opsional)"
-          type="password"
         />
-        <button disabled={!name || !baseUrl}>Tambah</button>
+        <button
+          disabled={!name || !baseUrl}
+          className="usage-icon-btn"
+          aria-label="Tambah provider"
+          title="Tambah"
+        >
+          <Plus size={16} aria-hidden="true" />
+        </button>
       </form>
       {error && <p className="usage-error">{error}</p>}
+      {hapusTarget && (
+        <ConfirmDialog
+          title={`Hapus provider "${hapusTarget.name}"?`}
+          description="Modelnya hilang dari daftar dan semua harga model provider ini ikut terhapus."
+          onConfirm={() => void hapus(hapusTarget)}
+          onCancel={() => setHapusTarget(null)}
+        />
+      )}
+      {editTarget && (
+        <div
+          className="usage-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditTarget(null);
+          }}
+        >
+          <form className="usage-dialog" onSubmit={saveEdit} aria-labelledby="edit-provider-title">
+            <header className="usage-dialog-head">
+              <h4 id="edit-provider-title">Edit {editTarget.name}</h4>
+            </header>
+            <div className="usage-dialog-grid">
+              <label>
+                Endpoint
+                <input value={editUrl} onChange={(e) => setEditUrl(e.target.value)} />
+              </label>
+              <label>
+                API key baru (kosongkan = tidak mengubah)
+                <PasswordInput
+                  value={editKey}
+                  onChange={(e) => setEditKey(e.target.value)}
+                  autoComplete="off"
+                />
+              </label>
+            </div>
+            <div className="usage-dialog-actions">
+              <button type="button" className="confirm-cancel" onClick={() => setEditTarget(null)}>
+                Batal
+              </button>
+              <button type="submit">Simpan</button>
+            </div>
+          </form>
+        </div>
+      )}
     </>
   );
 }

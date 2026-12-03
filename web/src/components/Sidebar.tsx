@@ -3,6 +3,7 @@ import { LogOut, PanelLeft, PanelLeftClose, SquarePen, MessageCircle, UserRound 
 import { useAuth } from '../contexts/AuthContext';
 import { useChat } from '../contexts/ChatContext';
 import UserPopover from './UserPopover';
+import ConfirmDialog from './ConfirmDialog';
 import './sidebar.css';
 
 // Kelompok riwayat (v2): Hari ini / Kemarin / 7 hari / Lebih lama.
@@ -35,6 +36,8 @@ export default function Sidebar({
   const { chats, activeChatId, openChat, newChat, deleteChat } = useChat();
   const [userPop, setUserPop] = useState(false);
   const [logoutConfirm, setLogoutConfirm] = useState(false);
+  // Konfirmasi hapus chat — ConfirmDialog (pengganti window.confirm native).
+  const [hapusChat, setHapusChat] = useState<{ id: number; title: string } | null>(null);
   const userBtnRef = useRef<HTMLButtonElement>(null);
   const logoutBtnRef = useRef<HTMLButtonElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -89,7 +92,9 @@ export default function Sidebar({
     <aside className={`sidebar${collapsed ? ' sidebar-collapsed' : ''}`}>
       <div className="sidebar-brand">
         <img className="sidebar-owl" src="/owlchat-icon.svg" alt="" aria-hidden="true" />
-        <span className="sidebar-name">OwlChat</span>
+        <span className="sidebar-name">
+          Owl<span className="sidebar-name-accent">Chat</span>
+        </span>
         <span className="sidebar-brand-spacer" />
         {onToggleCollapse && (
           <button
@@ -132,9 +137,7 @@ export default function Sidebar({
                       className="sidebar-item-del"
                       title="Hapus chat"
                       aria-label={`Hapus ${c.title}`}
-                      onClick={() => {
-                        if (window.confirm(`Hapus chat "${c.title}"?`)) void deleteChat(c.id);
-                      }}
+                      onClick={() => setHapusChat({ id: c.id, title: c.title })}
                     >
                       ×
                     </button>
@@ -220,6 +223,17 @@ export default function Sidebar({
         <button className="sidebar-close" aria-label="Tutup menu" onClick={onClose}>
           ×
         </button>
+      )}
+      {hapusChat && (
+        <ConfirmDialog
+          title={`Hapus chat "${hapusChat.title}"?`}
+          confirmLabel="Hapus"
+          onConfirm={() => {
+            void deleteChat(hapusChat.id);
+            setHapusChat(null);
+          }}
+          onCancel={() => setHapusChat(null)}
+        />
       )}
     </aside>
   );

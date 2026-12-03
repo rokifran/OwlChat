@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { Trash2, TriangleAlert } from 'lucide-react';
+import ConfirmDialog from '../ConfirmDialog';
 import type { Skill } from './shared';
 import '../usage.css';
 
@@ -14,6 +15,8 @@ export function SkillsAdmin() {
   // Install dari GitHub: perintah npx skills add … atau URL repo + nama skill.
   const [repoInput, setRepoInput] = useState('');
   const [repoSkill, setRepoSkill] = useState('');
+  // Dialog konfirmasi hapus (pengganti confirm() native).
+  const [hapusTarget, setHapusTarget] = useState<Skill | null>(null);
 
   async function load() {
     const r = await fetch('/api/admin/skills');
@@ -105,9 +108,9 @@ export function SkillsAdmin() {
     void load();
   }
 
-  async function remove(id: number) {
-    if (!confirm('Hapus skill ini?')) return;
-    await fetch(`/api/admin/skills/${id}`, { method: 'DELETE' });
+  async function remove(s: Skill) {
+    await fetch(`/api/admin/skills/${s.id}`, { method: 'DELETE' });
+    setHapusTarget(null);
     void load();
   }
 
@@ -152,8 +155,13 @@ export function SkillsAdmin() {
               </td>
               <td className="usage-actions">
                 <button onClick={() => void toggle(s)}>{s.enabled === 1 ? 'Matikan' : 'Aktifkan'}</button>
-                <button className="usage-danger" onClick={() => void remove(s.id)}>
-                  Hapus
+                <button
+                  className="usage-danger usage-icon-btn"
+                  aria-label={`Hapus skill ${s.name}`}
+                  title="Hapus"
+                  onClick={() => setHapusTarget(s)}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
                 </button>
               </td>
             </tr>
@@ -239,6 +247,13 @@ export function SkillsAdmin() {
         </div>
       </form>
       </div>
+      {hapusTarget && (
+        <ConfirmDialog
+          title={`Hapus skill "${hapusTarget.name}"?`}
+          onConfirm={() => void remove(hapusTarget)}
+          onCancel={() => setHapusTarget(null)}
+        />
+      )}
     </>
   );
 }

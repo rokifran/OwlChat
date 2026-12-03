@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import PasswordInput from '../PasswordInput';
 import '../usage.css';
 
 export function PasswordForm() {
@@ -24,15 +25,13 @@ export function PasswordForm() {
 
   return (
     <form className="usage-form" onSubmit={submit}>
-      <input
-        type="password"
+      <PasswordInput
         value={lama}
         onChange={(e) => setLama(e.target.value)}
         placeholder="password lama"
         autoComplete="current-password"
       />
-      <input
-        type="password"
+      <PasswordInput
         value={baru}
         onChange={(e) => setBaru(e.target.value)}
         placeholder="password baru (min 6)"
