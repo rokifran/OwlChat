@@ -264,7 +264,10 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
   };
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+    const sc = scrollRef.current;
+    if (!sc) return;
+    sc.scrollTo({ top: sc.scrollHeight });
+    setAtBottom(sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80);
   }, [messages, stream.streamContent]);
 
   // Textarea tumbuh otomatis mengikuti isi — batas dari token layout v2.
