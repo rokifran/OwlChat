@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { FlaskConical, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { ApiProvider } from './shared';
 import ConfirmDialog from '../ConfirmDialog';
 import PasswordInput from '../PasswordInput';
@@ -116,11 +116,22 @@ export function ProviderAdmin() {
                 {test[p.id] && <span className="usage-test">{test[p.id]}</span>}
               </td>
               <td className="usage-actions">
-                <button onClick={() => void uji(p)}>Uji</button>
+                {/* Uji = FlaskConical; Aktifkan/Matikan = switch (duplikat kolom Status). */}
+                <button className="usage-icon-btn" aria-label={`Uji koneksi ${p.name}`} title="Uji" onClick={() => void uji(p)}>
+                  <FlaskConical size={14} aria-hidden="true" />
+                </button>
                 <button className="usage-icon-btn" aria-label={`Edit ${p.name}`} title="Edit" onClick={() => edit(p)}>
                   <Pencil size={14} aria-hidden="true" />
                 </button>
-                <button onClick={() => void toggle(p)}>{p.isActive ? 'Matikan' : 'Aktifkan'}</button>
+                <label className="usage-switch" title={p.isActive ? 'Matikan' : 'Aktifkan'}>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={p.isActive}
+                    aria-label={`${p.isActive ? 'Matikan' : 'Aktifkan'} ${p.name}`}
+                    onChange={() => void toggle(p)}
+                  />
+                </label>
                 <button
                   className="usage-danger usage-icon-btn"
                   aria-label={`Hapus ${p.name}`}

@@ -154,7 +154,16 @@ export function SkillsAdmin() {
                 </span>
               </td>
               <td className="usage-actions">
-                <button onClick={() => void toggle(s)}>{s.enabled === 1 ? 'Matikan' : 'Aktifkan'}</button>
+                {/* Aktifkan/Matikan = switch; label status pill di kolom Status tetap. */}
+                <label className="usage-switch" title={s.enabled === 1 ? 'Matikan' : 'Aktifkan'}>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={s.enabled === 1}
+                    aria-label={`${s.enabled === 1 ? 'Matikan' : 'Aktifkan'} skill ${s.name}`}
+                    onChange={() => void toggle(s)}
+                  />
+                </label>
                 <button
                   className="usage-danger usage-icon-btn"
                   aria-label={`Hapus skill ${s.name}`}

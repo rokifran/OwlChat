@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Crown, Shield, Trash2, X } from 'lucide-react';
+import { Crown, Gauge, ListChecks, Shield, Trash2, X } from 'lucide-react';
 import ConfirmDialog from '../ConfirmDialog';
 import { usd } from './shared';
 import '../usage.css';
@@ -199,11 +199,34 @@ export function AdminUsers() {
                 </span>
               </td>
               <td className="usage-actions">
+                {/* Semua ikon (opsi a): switch status, Gauge batas, ListChecks model. */}
                 {!u.isAdmin && (
-                  <button onClick={() => void toggle(u)}>{u.isActive ? 'Bekukan' : 'Aktifkan'}</button>
+                  <label className="usage-switch" title={u.isActive ? 'Bekukan' : 'Aktifkan'}>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={u.isActive}
+                      aria-label={`${u.isActive ? 'Bekukan' : 'Aktifkan'} ${u.username}`}
+                      onChange={() => void toggle(u)}
+                    />
+                  </label>
                 )}
-                <button onClick={() => openLimit(u)}>Set batas</button>
-                <button onClick={() => void openModels(u)}>Set model</button>
+                <button
+                  className="usage-icon-btn"
+                  aria-label={`Set batas ${u.username}`}
+                  title="Set batas"
+                  onClick={() => openLimit(u)}
+                >
+                  <Gauge size={14} aria-hidden="true" />
+                </button>
+                <button
+                  className="usage-icon-btn"
+                  aria-label={`Set model ${u.username}`}
+                  title="Set model"
+                  onClick={() => void openModels(u)}
+                >
+                  <ListChecks size={14} aria-hidden="true" />
+                </button>
                 {!u.isAdmin && (
                   <button
                     className="usage-danger usage-icon-btn"
