@@ -125,7 +125,7 @@ export default function Sidebar({
           <>
             {GROUPS.filter((g) => grouped.has(g)).map((g) => (
               <div key={g} className="sidebar-group">
-                <p className="sidebar-group-label">{g}</p>
+                <p className="sidebar-group-label">{t(g)}</p>
                 {grouped.get(g)!.map((c) => (
                   <div key={c.id} className={`sidebar-item${c.id === activeChatId ? ' active' : ''}`}>
                     <button
