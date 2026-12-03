@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useLang, type Key } from '../../contexts/LanguageContext';
 import {
   Brain,
   Gauge,
@@ -26,42 +27,48 @@ import './settings.css';
 
 interface Section {
   key: string;
-  label: string;
+  label: Key;
   icon: LucideIcon;
   adminOnly?: boolean;
   render: () => React.ReactNode;
 }
 
+// Sub-judul di dalam section — komponen kecil supaya bisa pakai t() di render.
+function SubTitle({ k }: { k: Key }) {
+  const { t } = useLang();
+  return <h3 className="usage-subtitle">{t(k)}</h3>;
+}
+
 const SECTIONS: Section[] = [
-  { key: 'pemakaian', label: 'Pemakaian', icon: Gauge, render: () => <MyUsage /> },
-  { key: 'akun', label: 'Akun', icon: KeyRound, render: () => <PasswordForm /> },
-  { key: 'memori', label: 'Memori', icon: Brain, render: () => <MemoriToggle /> },
+  { key: 'pemakaian', label: 'set.pemakaian', icon: Gauge, render: () => <MyUsage /> },
+  { key: 'akun', label: 'set.akun', icon: KeyRound, render: () => <PasswordForm /> },
+  { key: 'memori', label: 'set.memori', icon: Brain, render: () => <MemoriToggle /> },
   {
     key: 'tool-skill',
-    label: 'Tool & Skill',
+    label: 'set.toolSkill',
     icon: Wrench,
     render: () => (
       <>
-        <h3 className="usage-subtitle">Alat tambahan (MCP)</h3>
+        <SubTitle k="set.mcpSubtitle" />
         <UserMcpToggles />
-        <h3 className="usage-subtitle">Skill</h3>
+        <SubTitle k="set.skillSubtitle" />
         <UserSkillToggles />
       </>
     ),
   },
-  { key: 'admin-user', label: 'User', icon: Users, adminOnly: true, render: () => <AdminUsers /> },
-  { key: 'admin-provider', label: 'Provider & Harga', icon: Server, adminOnly: true, render: () => (
+  { key: 'admin-user', label: 'set.users', icon: Users, adminOnly: true, render: () => <AdminUsers /> },
+  { key: 'admin-provider', label: 'set.provider', icon: Server, adminOnly: true, render: () => (
     <>
       <ProviderAdmin />
-      <h3 className="usage-subtitle">Tabel harga model (USD per juta token)</h3>
+      <SubTitle k="set.priceTable" />
       <PriceEditor />
     </>
   ) },
-  { key: 'admin-search', label: 'Mesin pencari', icon: Search, adminOnly: true, render: () => <SearchAdmin /> },
-  { key: 'admin-mcp', label: 'MCP & Skill', icon: PlugZap, adminOnly: true, render: () => (
+  { key: 'admin-search', label: 'set.search', icon: Search, adminOnly: true, render: () => <SearchAdmin /> },
+  { key: 'admin-mcp', label: 'set.mcp', icon: PlugZap, adminOnly: true, render: () => (
     <>
       <McpAdmin />
-      <h3 className="usage-subtitle">Skill</h3>
+      <SubTitle k="set.skillSubtitle" />
       <SkillsAdmin />
     </>
   ) },
@@ -69,12 +76,6 @@ const SECTIONS: Section[] = [
 
 // Grup nav (T18): pemisah pengaturan user vs pengaturan admin — heading label,
 // bukan garis saja, supaya makna terbaca screen reader.
-const GROUP_USER = 'Pengaturan';
-const GROUP_ADMIN = 'Admin';
-
-// Hub Pengaturan (T09): satu gerbang dari username di sidebar; tiap bagian
-// halaman sendiri; bagian Admin hanya untuk admin. Tanpa router — state `page`
-// di App.tsx cukup.
 export default function SettingsHub({
   section,
   onBack,
@@ -85,6 +86,7 @@ export default function SettingsHub({
   onNavigate: (key: string) => void;
 }) {
   const { user } = useAuth();
+  const { t } = useLang();
   const sections = SECTIONS.filter((s) => !s.adminOnly || user?.isAdmin);
   const current = sections.find((s) => s.key === section) ?? sections[0]!;
   // Mobile: nav satu baris scroll — chip aktif selalu digeser ke tengah.
@@ -101,7 +103,7 @@ export default function SettingsHub({
     if (s.adminOnly && !lastAdmin) {
       nav.push(
         <span key="grp-admin" className="usage-nav-group usage-nav-group--admin" aria-hidden="true">
-          {GROUP_ADMIN}
+          {t('set.groupAdmin')}
         </span>
       );
     }
@@ -114,21 +116,21 @@ export default function SettingsHub({
         aria-current={s.key === current.key ? 'page' : undefined}
         onClick={() => onNavigate(s.key)}
       >
-        <Icon className="icon" size={14} aria-hidden="true" /> {s.label}
+        <Icon className="icon" size={14} aria-hidden="true" /> {t(s.label)}
       </button>
     );
   }
 
   return (
     <div className="settings">
-      <nav className="settings-nav" aria-label="Bagian pengaturan" ref={navRef}>
+      <nav className="settings-nav" aria-label={t('set.navAria')} ref={navRef}>
         <button className="settings-back" onClick={onBack}>
-          ← Kembali ke chat
+          {t('set.back')}
         </button>
         {/* Baris chip — di mobile jadi scroll horizontal sendiri. */}
         <div className="settings-nav-row">
           <span className="usage-nav-group" aria-hidden="true">
-            {GROUP_USER}
+            {t('set.groupUser')}
           </span>
           {nav}
         </div>

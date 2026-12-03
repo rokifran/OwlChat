@@ -4,6 +4,7 @@ import { docxToHtml, type DocPageStyle, type DocHf } from './docxRender';
 import PdfCanvas from './PdfCanvas';
 import Markdown from './Markdown';
 import MermaidDiagram, { applyDefaultFlowchartStyle } from './MermaidDiagram';
+import { useLang } from '../contexts/LanguageContext';
 import './preview.css';
 
 export interface PreviewFile {
@@ -33,6 +34,7 @@ export default function PreviewPanel({
   onClose: () => void;
 }) {
   const [html, setHtml] = useState<string | null>(null);
+  const { t } = useLang();
   const [rows, setRows] = useState<string[][] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -159,9 +161,9 @@ export default function PreviewPanel({
         .then((t) => setHtml(`<pre>${t.replace(/</g, '&lt;')}</pre>`))
         .catch((e) => setError(String(e)));
     } else {
-      setError('Pratinjau tidak tersedia — unduh untuk melihat.');
+      setError(t('prev.noPreview'));
     }
-  }, [file]);
+  }, [file, t]);
 
   // Zoom awal fit-width untuk docx (ukuran kertas dari sectPr). Untuk PDF,
   // fit-width dihitung PdfCanvas setelah halaman pertama terbaca (onPageWidth).
@@ -456,11 +458,11 @@ export default function PreviewPanel({
 
   async function convertAndDownload(to: 'pdf' | 'docx'): Promise<void> {
     if (!file) return;
-    setBusy(`Mengonversi ke ${to.toUpperCase()}…`);
+    setBusy(t('prev.convert', { fmt: to.toUpperCase() }));
     try {
       const r = await fetch(`/api/files/${file.id}/convert?to=${to}`, { method: 'POST' });
       const d = (await r.json()) as { file?: PreviewFile; error?: string };
-      if (!r.ok || !d.file) throw new Error(d.error ?? 'Konversi gagal');
+      if (!r.ok || !d.file) throw new Error(d.error ?? t('prev.convFail'));
       // unduh hasil konversi
       const a = document.createElement('a');
       a.href = `/api/files/${d.file.id}/download`;
@@ -481,8 +483,8 @@ export default function PreviewPanel({
         className="preview-resizer"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Ubah lebar panel pratinjau"
-        title="Tarik untuk mengubah lebar (klik dua kali untuk reset)"
+        aria-label={t('prev.resizeAria')}
+        title={t('prev.resizeTitle')}
         onPointerDown={onResizeStart}
         onPointerMove={onResizeMove}
         onPointerUp={onResizeEnd}
@@ -495,10 +497,10 @@ export default function PreviewPanel({
         </span>
         <div className="preview-actions">
           {error === null && (
-            <div className="preview-zoom" role="group" aria-label="Zoom pratinjau">
+            <div className="preview-zoom" role="group" aria-label={t('prev.zoomGroup')}>
               <button
                 className="preview-btn"
-                aria-label="Perkecil"
+                aria-label={t('prev.zoomOut')}
                 disabled={zoom <= ZOOM_MIN}
                 onClick={() => setZoom((z) => Math.max(ZOOM_MIN, +(z - ZOOM_STEP).toFixed(2)))}
               >
@@ -506,14 +508,14 @@ export default function PreviewPanel({
               </button>
               <button
                 className="preview-zoom-value"
-                title="Kembalikan ke 100%"
+                title={t('prev.zoomReset')}
                 onClick={() => setZoom(1)}
               >
                 {Math.round(zoom * 100)}%
               </button>
               <button
                 className="preview-btn"
-                aria-label="Perbesar"
+                aria-label={t('prev.zoomIn')}
                 disabled={zoom >= ZOOM_MAX}
                 onClick={() => setZoom((z) => Math.min(ZOOM_MAX, +(z + ZOOM_STEP).toFixed(2)))}
               >
@@ -527,40 +529,40 @@ export default function PreviewPanel({
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               disabled={Boolean(busy)}
-              title={busy ?? 'Pilih format unduhan'}
+              title={busy ?? t('prev.pickFormat')}
               onClick={() => setMenuOpen((o) => !o)}
             >
-              {busy ?? 'Unduh ▾'}
+              {busy ?? t('prev.download')}
             </button>
             {menuOpen && (
               <div className="preview-menu" role="menu">
                 {isDiagram && (
                   <>
                     <button role="menuitem" disabled={!svgEl} onClick={() => { setMenuOpen(false); void downloadPng(); }}>
-                      <ImageIcon className="icon" size={15} aria-hidden="true" /> PNG (gambar)
+                      <ImageIcon className="icon" size={15} aria-hidden="true" /> {t('prev.png')}
                     </button>
                     <button role="menuitem" disabled={!svgEl} onClick={() => { setMenuOpen(false); void downloadSvg(); }}>
-                      <PenTool className="icon" size={15} aria-hidden="true" /> SVG (vektor)
+                      <PenTool className="icon" size={15} aria-hidden="true" /> {t('prev.svg')}
                     </button>
                   </>
                 )}
                 {ext === 'docx' && (
                   <>
                     <a role="menuitem" href={`/api/files/${file.id}/download`} download={file.name} onClick={() => setMenuOpen(false)}>
-                      <FileText className="icon" size={15} aria-hidden="true" /> DOCX (file asli)
+                      <FileText className="icon" size={15} aria-hidden="true" /> {t('prev.docx')}
                     </a>
                     <button role="menuitem" onClick={() => { setMenuOpen(false); void convertAndDownload('pdf'); }}>
-                      <FileType className="icon" size={15} aria-hidden="true" /> PDF (konversi)
+                      <FileType className="icon" size={15} aria-hidden="true" /> {t('prev.pdfConv')}
                     </button>
                   </>
                 )}
                 {ext === 'pdf' && (
                   <>
                     <a role="menuitem" href={`/api/files/${file.id}/download`} download={file.name} onClick={() => setMenuOpen(false)}>
-                      <FileType className="icon" size={15} aria-hidden="true" /> PDF (file asli)
+                      <FileType className="icon" size={15} aria-hidden="true" /> {t('prev.pdf')}
                     </a>
                     <button role="menuitem" onClick={() => { setMenuOpen(false); void convertAndDownload('docx'); }}>
-                      <FileText className="icon" size={15} aria-hidden="true" /> DOCX (konversi)
+                      <FileText className="icon" size={15} aria-hidden="true" /> {t('prev.docxConv')}
                     </button>
                   </>
                 )}
@@ -572,7 +574,7 @@ export default function PreviewPanel({
               </div>
             )}
           </div>
-          <button className="preview-btn" aria-label="Tutup pratinjau" onClick={onClose}>
+          <button className="preview-btn" aria-label={t('prev.close')} onClick={onClose}>
             ×
           </button>
         </div>
@@ -700,7 +702,7 @@ export default function PreviewPanel({
           </div>
         )}
         {!error && html === null && rows === null && mdText === null && svgSrc === null && imgSrc === null && ext !== 'pdf' && (
-          <p className="preview-loading">Memuat…</p>
+          <p className="preview-loading">{t('loading')}</p>
         )}
       </div>
     </aside>

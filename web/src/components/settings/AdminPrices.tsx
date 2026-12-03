@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Pencil, Trash2, TriangleAlert } from 'lucide-react';
 import ConfirmDialog from '../ConfirmDialog';
+import { useLang } from '../../contexts/LanguageContext';
 import '../usage.css';
 
 export function PriceEditor() {
+  const { t } = useLang();
   const [prices, setPrices] = useState<
     { model: string; input_per_million: number; output_per_million: number }[]
   >([]);
@@ -30,12 +32,12 @@ export function PriceEditor() {
         removed?: number;
         error?: string;
       };
-      if (!r.ok) setSyncMsg(d.error ?? 'Sinkronisasi gagal');
+      if (!r.ok) setSyncMsg(d.error ?? t('err.sync'));
       else
         setSyncMsg(
-          `${d.synced?.length ?? 0} harga diperbarui dari OpenRouter` +
-            (d.removed ? `, ${d.removed} harga yatim dihapus` : '') +
-            `; ${d.unmatched?.length ?? 0} model tidak dikenali (combo/alias router — dihitung $0).`
+          t('price.synced', { n: d.synced?.length ?? 0 }) +
+            (d.removed ? t('price.syncRemoved', { n: d.removed }) : '') +
+            t('price.syncUnmatched', { n: d.unmatched?.length ?? 0 })
         );
     } finally {
       setSyncing(false);
@@ -97,10 +99,10 @@ export function PriceEditor() {
       <table className="usage-table">
         <thead>
           <tr>
-            <th>Model</th>
-            <th>Input /jt</th>
-            <th>Output /jt</th>
-            <th>Aksi</th>
+            <th>{t('price.thModel')}</th>
+            <th>{t('price.thInput')}</th>
+            <th>{t('price.thOutput')}</th>
+            <th>{t('admin.thActions')}</th>
           </tr>
         </thead>
         <tbody>
@@ -110,13 +112,13 @@ export function PriceEditor() {
               <td>${p.input_per_million}</td>
               <td>${p.output_per_million}</td>
               <td className="usage-actions">
-                <button className="usage-icon-btn" aria-label={`Edit harga ${p.model}`} title="Edit" onClick={() => edit(p)}>
+                <button className="usage-icon-btn" aria-label={t('price.editAria', { name: p.model })} title={t('edit')} onClick={() => edit(p)}>
                   <Pencil size={14} aria-hidden="true" />
                 </button>
                 <button
                   className="usage-danger usage-icon-btn"
-                  aria-label={`Hapus harga ${p.model}`}
-                  title="Hapus"
+                  aria-label={t('price.deleteAria', { name: p.model })}
+                  title={t('delete')}
                   onClick={() => setHapusTarget(p.model)}
                 >
                   <Trash2 size={14} aria-hidden="true" />
@@ -127,38 +129,38 @@ export function PriceEditor() {
           {prices.length === 0 && (
             <tr>
               <td colSpan={4} className="usage-empty">
-                Belum ada harga — tambahkan di bawah.
+                {t('price.empty')}
               </td>
             </tr>
           )}
         </tbody>
       </table>
       <form className="usage-form" onSubmit={save}>
-        <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="nama model" />
+        <input value={model} onChange={(e) => setModel(e.target.value)} placeholder={t('price.phModel')} />
         <input
           value={inputP}
           onChange={(e) => setInputP(e.target.value)}
-          placeholder="input USD/jt"
+          placeholder={t('price.phInput')}
           type="number"
           step="any"
         />
         <input
           value={outputP}
           onChange={(e) => setOutputP(e.target.value)}
-          placeholder="output USD/jt"
+          placeholder={t('price.phOutput')}
           type="number"
           step="any"
         />
-        <button disabled={!model || !inputP || !outputP}>{editing ? 'Perbarui' : 'Simpan'}</button>
+        <button disabled={!model || !inputP || !outputP}>{editing ? t('price.update') : t('save')}</button>
         <button type="button" disabled={syncing} onClick={() => void sinkron()}>
-          {syncing ? 'Menyinkronkan…' : 'Sinkronkan otomatis'}
+          {syncing ? t('price.syncing') : t('price.sync')}
         </button>
       </form>
       {syncMsg && <p className="usage-sync-msg">{syncMsg}</p>}
       {hapusTarget && (
         <ConfirmDialog
-          title={`Hapus harga ${hapusTarget}?`}
-          description="Pemakaian berikutnya dihitung $0."
+          title={t('confirm.deletePrice', { model: hapusTarget })}
+          description={t('confirm.deletePriceDesc')}
           onConfirm={() => void hapus(hapusTarget)}
           onCancel={() => setHapusTarget(null)}
         />
@@ -166,8 +168,7 @@ export function PriceEditor() {
       {unpriced.length > 0 && (
         <div className="usage-unpriced">
           <p className="usage-unpriced-title">
-            <TriangleAlert className="icon" size={14} aria-hidden="true" /> Model terpakai tapi belum ada
-            harga — biayanya dihitung $0:
+            <TriangleAlert className="icon" size={14} aria-hidden="true" /> {t('price.unpricedTitle')}
           </p>
           <ul>
             {unpriced.map((u) => (
@@ -182,7 +183,7 @@ export function PriceEditor() {
                     setOutputP('');
                   }}
                 >
-                  Set harga
+                  {t('price.setPrice')}
                 </button>
               </li>
             ))}

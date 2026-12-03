@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { LogOut, PanelLeft, PanelLeftClose, SquarePen, MessageCircle, UserRound } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useLang } from '../contexts/LanguageContext';
 import { useChat } from '../contexts/ChatContext';
 import UserPopover from './UserPopover';
 import ConfirmDialog from './ConfirmDialog';
 import './sidebar.css';
 
 // Kelompok riwayat (v2): Hari ini / Kemarin / 7 hari / Lebih lama.
-function groupOf(updatedAt: string): string {
+// Nilai kembali = key kamus i18n (grp.*), teks diterjemahkan di tampilan.
+function groupOf(updatedAt: string): 'grp.today' | 'grp.yesterday' | 'grp.week' | 'grp.older' {
   const d = new Date(updatedAt);
   const now = new Date();
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (d >= startToday) return 'Hari ini';
-  if (d >= new Date(startToday.getTime() - 864e5)) return 'Kemarin';
-  if (d >= new Date(startToday.getTime() - 7 * 864e5)) return '7 hari terakhir';
-  return 'Lebih lama';
+  if (d >= startToday) return 'grp.today';
+  if (d >= new Date(startToday.getTime() - 864e5)) return 'grp.yesterday';
+  if (d >= new Date(startToday.getTime() - 7 * 864e5)) return 'grp.week';
+  return 'grp.older';
 }
 
-const GROUPS = ['Hari ini', 'Kemarin', '7 hari terakhir', 'Lebih lama'] as const;
+const GROUPS = ['grp.today', 'grp.yesterday', 'grp.week', 'grp.older'] as const;
 
 export default function Sidebar({
   onClose,
@@ -33,6 +35,7 @@ export default function Sidebar({
   onToggleCollapse?: () => void;
 }) {
   const { user, logout } = useAuth();
+  const { t } = useLang();
   const { chats, activeChatId, openChat, newChat, deleteChat } = useChat();
   const [userPop, setUserPop] = useState(false);
   const [logoutConfirm, setLogoutConfirm] = useState(false);
@@ -100,9 +103,9 @@ export default function Sidebar({
           <button
             className="sidebar-toggle"
             onClick={onToggleCollapse}
-            aria-label={collapsed ? 'Buka sidebar' : 'Lipat sidebar'}
+            aria-label={collapsed ? t('sb.open') : t('sb.collapse')}
             aria-expanded={!collapsed}
-            title={collapsed ? 'Buka sidebar' : 'Lipat sidebar'}
+            title={collapsed ? t('sb.open') : t('sb.collapse')}
           >
             {collapsed ? (
               <PanelLeft className="icon" size={16} aria-hidden="true" />
@@ -112,12 +115,12 @@ export default function Sidebar({
           </button>
         )}
       </div>
-      <button className="sidebar-new" onClick={() => { newChat(); setPage('chat'); }} title={collapsed ? 'Chat baru' : undefined}>
+      <button className="sidebar-new" onClick={() => { newChat(); setPage('chat'); }} title={collapsed ? t('sb.newChat') : undefined}>
         <SquarePen className="icon" size={16} aria-hidden="true" />
-        <span className="sidebar-new-label">Chat baru</span>
+        <span className="sidebar-new-label">{t('sb.newChat')}</span>
       </button>
-      <p className="sidebar-label">Riwayat</p>
-      <nav className="sidebar-list" aria-label="Riwayat chat">
+      <p className="sidebar-label">{t('sb.history')}</p>
+      <nav className="sidebar-list" aria-label={t('sb.historyAria')}>
         {page === 'chat' ? (
           <>
             {GROUPS.filter((g) => grouped.has(g)).map((g) => (
@@ -135,8 +138,8 @@ export default function Sidebar({
                     </button>
                     <button
                       className="sidebar-item-del"
-                      title="Hapus chat"
-                      aria-label={`Hapus ${c.title}`}
+                      title={t('sb.deleteChat')}
+                      aria-label={t('sb.deleteChatAria', { name: c.title })}
                       onClick={() => setHapusChat({ id: c.id, title: c.title })}
                     >
                       ×
@@ -145,10 +148,10 @@ export default function Sidebar({
                 ))}
               </div>
             ))}
-            {chats.length === 0 && <p className="sidebar-empty">Belum ada chat.</p>}
+            {chats.length === 0 && <p className="sidebar-empty">{t('sb.empty')}</p>}
           </>
         ) : (
-          <p className="sidebar-empty">Riwayat disembunyikan di halaman ini.</p>
+          <p className="sidebar-empty">{t('sb.hidden')}</p>
         )}
       </nav>
       <div className="sidebar-nav">
@@ -156,10 +159,10 @@ export default function Sidebar({
           className={`sidebar-nav-btn${page === 'chat' ? ' active' : ''}`}
           onClick={() => setPage('chat')}
           aria-current={page === 'chat' ? 'page' : undefined}
-          title={collapsed ? 'Chat' : undefined}
+          title={collapsed ? t('sb.chat') : undefined}
         >
           <MessageCircle className="icon" size={16} aria-hidden="true" />
-          <span className="sidebar-nav-label">Chat</span>
+          <span className="sidebar-nav-label">{t('sb.chat')}</span>
         </button>
       </div>
       <div className="sidebar-footer">
@@ -169,8 +172,8 @@ export default function Sidebar({
           onClick={() => setUserPop((o) => !o)}
           aria-expanded={userPop}
           aria-haspopup="dialog"
-          title={collapsed ? 'Pengaturan' : 'Pengaturan'}
-          aria-label={`Pengaturan (${user?.username ?? ''})`}
+          title={t('sb.settings')}
+          aria-label={t('sb.settingsAria', { name: user?.username ?? '' })}
         >
           <UserRound className="icon" size={15} aria-hidden="true" />
           <span className="sidebar-user">{user?.username}</span>
@@ -182,10 +185,10 @@ export default function Sidebar({
           className="sidebar-logout"
           ref={logoutBtnRef}
           onClick={() => setLogoutConfirm(true)}
-          title={collapsed ? 'Keluar' : undefined}
+          title={collapsed ? t('sb.logout') : undefined}
         >
           <LogOut className="icon" size={15} aria-hidden="true" />
-          <span className="sidebar-logout-label">Keluar</span>
+          <span className="sidebar-logout-label">{t('sb.logout')}</span>
         </button>
       </div>
       {logoutConfirm && (
@@ -203,31 +206,31 @@ export default function Sidebar({
             ref={overlayRef}
           >
             <header className="usage-dialog-head">
-              <h4 id="logout-confirm-title">Keluar dari OwlChat?</h4>
+              <h4 id="logout-confirm-title">{t('logout.title')}</h4>
             </header>
             <p className="usage-dialog-hint">
-              Percakapan &amp; file tetap tersimpan — tinggal masuk lagi nanti.
+              {t('logout.hint')}
             </p>
             <div className="usage-dialog-actions">
               <button type="button" className="logout-cancel" onClick={batalLogout}>
-                Batal
+                {t('cancel')}
               </button>
               <button type="button" className="usage-danger" onClick={() => void logout()}>
-                Keluar
+                {t('sb.logout')}
               </button>
             </div>
           </div>
         </div>
       )}
       {onClose && (
-        <button className="sidebar-close" aria-label="Tutup menu" onClick={onClose}>
+        <button className="sidebar-close" aria-label={t('sb.closeMenu')} onClick={onClose}>
           ×
         </button>
       )}
       {hapusChat && (
         <ConfirmDialog
-          title={`Hapus chat "${hapusChat.title}"?`}
-          confirmLabel="Hapus"
+          title={t('confirm.deleteChat', { title: hapusChat.title })}
+          confirmLabel={t('delete')}
           onConfirm={() => {
             void deleteChat(hapusChat.id);
             setHapusChat(null);

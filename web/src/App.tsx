@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { LanguageProvider, useLang } from './contexts/LanguageContext';
 import { ChatProvider, useChat } from './contexts/ChatContext';
 import Login from './components/Login';
 import Sidebar from './components/Sidebar';
@@ -20,6 +21,7 @@ function ThemeButton() {
 
 function Shell() {
   const { user, loading } = useAuth();
+  const { t } = useLang();
   const [menuOpen, setMenuOpen] = useState(false);
   // 'chat' | 'settings:<section>' — tanpa router, state cukup (T09).
   const [page, setPage] = useState<string>('chat');
@@ -51,7 +53,7 @@ function Shell() {
   }, [menuOpen]);
 
   if (loading) {
-    return <div className="splash-loading">Memuat…</div>;
+    return <div className="splash-loading">{t('loading')}</div>;
   }
   if (!user) return (
     <>
@@ -92,9 +94,11 @@ function Shell() {
 export default function App() {
   return (
     <AuthProvider>
-      <ChatProvider>
-        <Shell />
-      </ChatProvider>
+      <LanguageProvider>
+        <ChatProvider>
+          <Shell />
+        </ChatProvider>
+      </LanguageProvider>
     </AuthProvider>
   );
 }

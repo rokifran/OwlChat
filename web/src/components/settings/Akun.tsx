@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import PasswordInput from '../PasswordInput';
+import { useLang } from '../../contexts/LanguageContext';
 import '../usage.css';
 
 export function PasswordForm() {
+  const { t } = useLang();
   const [lama, setLama] = useState('');
   const [baru, setBaru] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
@@ -16,7 +18,7 @@ export function PasswordForm() {
       body: JSON.stringify({ passwordLama: lama, passwordBaru: baru }),
     });
     const d = (await r.json()) as { ok?: boolean; error?: string };
-    setMsg(d.ok ? 'Password diganti.' : (d.error ?? 'Gagal'));
+    setMsg(d.ok ? t('acc.done') : (d.error ?? t('fail')));
     if (d.ok) {
       setLama('');
       setBaru('');
@@ -28,16 +30,16 @@ export function PasswordForm() {
       <PasswordInput
         value={lama}
         onChange={(e) => setLama(e.target.value)}
-        placeholder="password lama"
+        placeholder={t('acc.old')}
         autoComplete="current-password"
       />
       <PasswordInput
         value={baru}
         onChange={(e) => setBaru(e.target.value)}
-        placeholder="password baru (min 6)"
+        placeholder={t('acc.new')}
         autoComplete="new-password"
       />
-      <button disabled={!lama || baru.length < 6}>Ganti</button>
+      <button disabled={!lama || baru.length < 6}>{t('acc.submit')}</button>
       {msg && <span className="usage-empty">{msg}</span>}
     </form>
   );

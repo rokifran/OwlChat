@@ -10,6 +10,7 @@ import db, { migrate } from './lib/db.js';
 import { migrateProviderKeys } from './lib/providers.js';
 import { hashPassword } from './lib/auth.js';
 import auth from './api/auth.js';
+import me from './api/me.js';
 import chats from './api/chats.js';
 import chatStream from './api/chat.js';
 import admin from './api/admin.js';
@@ -69,6 +70,7 @@ app.use('*', async (c, next) => {
 // tidak di tabel. Provider tambahan dikelola admin lewat /api/admin/providers.
 
 app.route('/api/auth', auth);
+app.route('/api/me', me);
 app.route('/api/chats', chats);
 app.route('/api/chat', chatStream);
 app.route('/api/admin', admin);

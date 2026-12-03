@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import PasswordInput from '../PasswordInput';
+import { useLang } from '../../contexts/LanguageContext';
 import type { UserMcpServer } from './shared';
 import '../usage.css';
 
 export function UserMcpToggles() {
+  const { t } = useLang();
   const [servers, setServers] = useState<UserMcpServer[]>([]);
   const [openForm, setOpenForm] = useState<number | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -39,7 +41,7 @@ export function UserMcpToggles() {
     });
     if (!r.ok) {
       const d = (await r.json().catch(() => ({}))) as { error?: string };
-      setError(d.error ?? 'Gagal menyimpan');
+      setError(d.error ?? t('saveFailed'));
       return;
     }
     setOpenForm(null);
@@ -52,14 +54,14 @@ export function UserMcpToggles() {
     const r = await fetch(`/api/mcp/${s.id}/toggle`, { method: 'POST' });
     if (!r.ok) {
       const d = (await r.json().catch(() => ({}))) as { error?: string };
-      setError(d.error ?? 'Gagal');
+      setError(d.error ?? t('fail'));
       setOpenForm(s.id); // buka form credential biar user langsung bisa isi
     }
     void load();
   }
 
   if (servers.length === 0) {
-    return <p className="usage-empty">Belum ada alat tambahan dari admin.</p>;
+    return <p className="usage-empty">{t('tool.noMcp')}</p>;
   }
   return (
     <div>
@@ -71,7 +73,7 @@ export function UserMcpToggles() {
               {s.name}
               {s.credentials.length > 0 && (
                 <small>
-                  {s.lengkap ? '✓ kredensial terisi' : 'kredensial belum lengkap'}
+                  {s.lengkap ? t('tool.credOk') : t('tool.credIncomplete')}
                 </small>
               )}
             </span>
@@ -80,12 +82,12 @@ export function UserMcpToggles() {
                 className={`usage-pill ${s.tersambung ? 'on' : 'off'}`}
                 title={s.gagal ?? undefined}
               >
-                {s.tersambung ? 'tersambung' : s.gagal ? 'gagal' : 'belum tersambung'}
+                {s.tersambung ? t('connected') : s.gagal ? t('failed') : t('notConnected')}
               </span>
             )}
             {s.credentials.length > 0 && (
               <button onClick={() => openCredForm(s)} className={s.lengkap ? '' : 'usage-cred-needed'}>
-                Kredensial
+                {t('tool.credBtn')}
               </button>
             )}
             <label className="usage-switch">
@@ -96,7 +98,7 @@ export function UserMcpToggles() {
                 disabled={s.enabled !== 1 && !s.lengkap}
                 onChange={() => void toggle(s)}
               />
-              <span>{s.enabled ? 'aktif' : 'mati'}</span>
+              <span>{s.enabled ? t('on') : t('off')}</span>
             </label>
           </li>
         ))}
@@ -105,15 +107,15 @@ export function UserMcpToggles() {
         servers
           .filter((s) => s.id === openForm)
           .map((s) => (
-            <div key={s.id} className="usage-cred-form" role="group" aria-label={`Kredensial ${s.name}`}>
+            <div key={s.id} className="usage-cred-form" role="group" aria-label={t('tool.credAria', { name: s.name })}>
               <div className="usage-cred-form-head">
-                <strong>Kredensial {s.name}</strong>
+                <strong>{t('tool.credHead', { name: s.name })}</strong>
                 <span className={`usage-pill ${s.lengkap ? 'on' : 'off'}`}>
-                  {s.lengkap ? 'lengkap' : 'belum lengkap'}
+                  {s.lengkap ? t('tool.complete') : t('tool.incomplete')}
                 </span>
               </div>
               <p className="usage-cred-form-hint">
-                Nilai tersimpan di server untuk akunmu dan tidak ditampilkan lagi setelah disimpan.
+                {t('tool.credHint')}
               </p>
               {s.credentials.map((f) => (
                 <label key={f.key} className="usage-cred-field">
@@ -121,26 +123,26 @@ export function UserMcpToggles() {
                     <span className="usage-cred-field-name">
                       {f.label}
                       {f.required ? (
-                        <em className="usage-cred-field-req" title="Wajib diisi">*</em>
+                        <em className="usage-cred-field-req" title={t('tool.required')}>*</em>
                       ) : (
-                        <span className="usage-cred-field-opt">(opsional)</span>
+                        <span className="usage-cred-field-opt">{t('tool.optional')}</span>
                       )}
                     </span>
                     <code className="usage-mono">{f.key}</code>
-                    {f.terisi && <span className="usage-cred-filled">✓ terisi</span>}
+                    {f.terisi && <span className="usage-cred-filled">{t('tool.filled')}</span>}
                   </span>
                   <PasswordInput
                     autoComplete="off"
                     spellCheck={false}
                     aria-required={f.required}
-                    placeholder={f.terisi ? '••••••••  (kosongkan bila tidak diubah)' : 'Tempel nilai di sini'}
+                    placeholder={f.terisi ? t('tool.pasteBlank') : t('tool.pasteHere')}
                     onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
                   />
                 </label>
               ))}
               <div className="usage-cred-form-actions">
                 <button className="usage-cred-save" onClick={() => void saveCreds(s)}>
-                  Simpan
+                  {t('save')}
                 </button>
                 <button
                   className="usage-cred-cancel"
@@ -150,7 +152,7 @@ export function UserMcpToggles() {
                     setValues({});
                   }}
                 >
-                  Batal
+                  {t('cancel')}
                 </button>
               </div>
             </div>
@@ -160,6 +162,7 @@ export function UserMcpToggles() {
 }
 
 export function UserSkillToggles() {
+  const { t } = useLang();
   const [skills, setSkills] = useState<
     { id: number; name: string; description: string; enabled: number }[]
   >([]);
@@ -180,7 +183,7 @@ export function UserSkillToggles() {
   }
 
   if (skills.length === 0) {
-    return <p className="usage-empty">Belum ada skill dari admin.</p>;
+    return <p className="usage-empty">{t('tool.noSkill')}</p>;
   }
   return (
     <ul className="usage-mcp">
@@ -192,7 +195,7 @@ export function UserSkillToggles() {
           </span>
           <label className="usage-switch">
             <input type="checkbox" role="switch" checked={s.enabled === 1} onChange={() => void toggle(s.id)} />
-            <span>{s.enabled ? 'aktif' : 'mati'}</span>
+            <span>{s.enabled ? t('on') : t('off')}</span>
           </label>
         </li>
       ))}

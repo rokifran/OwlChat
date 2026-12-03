@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Search, Star } from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
+import { useLang } from '../contexts/LanguageContext';
 import './modelSelect.css';
 
 // Pemilih model dengan pencarian + favorit per user. Favorit selalu
 // tampil paling atas (urutan favorit disimpan di server, bukan browser).
 export default function ModelSelect() {
   const { models, favorites, toggleFavorite, model, setModel } = useChat();
+  const { t } = useLang();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
@@ -66,7 +68,7 @@ export default function ModelSelect() {
         onClick={() => (open ? close() : setOpen(true))}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="Model"
+        aria-label={t('model.aria')}
         title={model}
       >
         <span className="model-current">{model}</span>
@@ -87,8 +89,8 @@ export default function ModelSelect() {
                   close();
                 }
               }}
-              placeholder="Cari model…"
-              aria-label="Cari model"
+              placeholder={t('model.search')}
+              aria-label={t('model.searchAria')}
             />
           </div>
           <div className="model-list" role="listbox" onKeyDown={onListKeyDown}>
@@ -108,8 +110,8 @@ export default function ModelSelect() {
                   <button
                     type="button"
                     className={`model-star${favorites.includes(m) ? ' fav' : ''}`}
-                    aria-label={favorites.includes(m) ? 'Hapus dari favorit' : 'Tambah ke favorit'}
-                    title={favorites.includes(m) ? 'Hapus dari favorit' : 'Tambah ke favorit'}
+                    aria-label={favorites.includes(m) ? t('model.favRemove') : t('model.favAdd')}
+                    title={favorites.includes(m) ? t('model.favRemove') : t('model.favAdd')}
                     onClick={(e) => {
                       e.stopPropagation();
                       toggleFavorite(m);
@@ -124,7 +126,7 @@ export default function ModelSelect() {
               </button>
             ))}
             {filtered.length === 0 && (
-              <p className="model-empty">Tidak ada model yang cocok.</p>
+              <p className="model-empty">{t('model.noMatch')}</p>
             )}
           </div>
         </div>

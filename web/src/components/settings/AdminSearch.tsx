@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import PasswordInput from '../PasswordInput';
 import { SEARCH_PROVIDERS, type SearchConfigData } from './shared';
+import { useLang } from '../../contexts/LanguageContext';
 import '../usage.css';
 
 export function SearchAdmin() {
+  const { t } = useLang();
   const [cfg, setCfg] = useState<SearchConfigData | null>(null);
   const [searxngUrl, setSearxngUrl] = useState('');
   const [braveKey, setBraveKey] = useState('');
@@ -39,7 +41,7 @@ export function SearchAdmin() {
       }),
     });
     const d = (await r.json()) as { error?: string };
-    if (!r.ok) setError(d.error ?? 'Gagal menyimpan');
+    if (!r.ok) setError(d.error ?? t('saveFailed'));
     else {
       setBraveKey('');
       setExaKey('');
@@ -49,13 +51,13 @@ export function SearchAdmin() {
   }
 
   async function uji() {
-    setTest('menguji…');
+    setTest(t('testing'));
     const r = await fetch('/api/admin/search/test', { method: 'POST' });
     const d = (await r.json()) as { ok?: boolean; error?: string };
-    setTest(d.ok ? 'ok — pencarian berjalan' : `gagal: ${d.error ?? 'tak diketahui'}`);
+    setTest(d.ok ? t('search.ok') : t('testFail', { err: d.error ?? t('prov.testFailUnknown') }));
   }
 
-  if (!cfg) return <p className="usage-empty">Memuat…</p>;
+  if (!cfg) return <p className="usage-empty">{t('loading')}</p>;
   return (
     <>
       <form
@@ -85,33 +87,33 @@ export function SearchAdmin() {
           <input
             value={searxngUrl}
             onChange={(e) => setSearxngUrl(e.target.value)}
-            placeholder="URL SearXNG, mis. https://searx.example.com"
+            placeholder={t('search.phSearxng')}
           />
         )}
         {cfg.provider === 'brave' && (
           <PasswordInput
             value={braveKey}
             onChange={(e) => setBraveKey(e.target.value)}
-            placeholder={cfg.hasBrave ? 'key sudah tersimpan — biarkan kosong untuk tetap' : 'BRAVE_API_KEY'}
+            placeholder={cfg.hasBrave ? t('search.keySaved') : 'BRAVE_API_KEY'}
           />
         )}
         {cfg.provider === 'exa' && (
           <PasswordInput
             value={exaKey}
             onChange={(e) => setExaKey(e.target.value)}
-            placeholder={cfg.hasExa ? 'key sudah tersimpan — biarkan kosong untuk tetap' : 'EXA_API_KEY'}
+            placeholder={cfg.hasExa ? t('search.keySaved') : 'EXA_API_KEY'}
           />
         )}
         {cfg.provider === 'tavily' && (
           <PasswordInput
             value={tavilyKey}
             onChange={(e) => setTavilyKey(e.target.value)}
-            placeholder={cfg.hasTavily ? 'key sudah tersimpan — biarkan kosong untuk tetap' : 'TAVILY_API_KEY'}
+            placeholder={cfg.hasTavily ? t('search.keySaved') : 'TAVILY_API_KEY'}
           />
         )}
-        <button type="submit">Simpan</button>
+        <button type="submit">{t('save')}</button>
         <button type="button" onClick={() => void uji()}>
-          Uji
+          {t('test')}
         </button>
       </form>
       {error && <p className="usage-error">{error}</p>}

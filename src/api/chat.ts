@@ -319,9 +319,15 @@ chat.post('/stream', async (c) => {
   const toolRouting = new Map<string, { source: string; name: string }>();
   // Memori jangka panjang per user: nonaktif → tool + panduan tidak disuntik.
   const memRow = db
-    .prepare('SELECT memory_enabled FROM users WHERE id = ?')
-    .get(user.id) as { memory_enabled: number } | undefined;
+    .prepare('SELECT memory_enabled, language FROM users WHERE id = ?')
+    .get(user.id) as { memory_enabled: number; language: string } | undefined;
   const memOn = (memRow?.memory_enabled ?? 1) === 1;
+  // Petunjuk bahasa (T20) hanya mengisi celah sapaan/pertanyaan awal sesi —
+  // begitu user menulis prompt berkonten, bahasa prompt itu yang menang.
+  const langLine =
+    (memRow?.language ?? 'id') === 'en'
+      ? "You are OwlChat, a family AI assistant. Answer in the user's language; for opening greetings/questions in this session, use English."
+      : 'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user; sapaan/pertanyaan awal sesi gunakan Bahasa Indonesia.';
   try {
     const mcpTools = await listUserTools(user.id);
     const seen = new Set<string>();
@@ -381,7 +387,7 @@ chat.post('/stream', async (c) => {
   }
 
   const systemParts = [
-    'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user.',
+    langLine,
     'Untuk file (PDF/DOCX/XLSX), gunakan tool modifikasi_dokumen/spreadsheet — path sudah tersedia di bawah, jangan mengarang path lain.',
     'Untuk GAMBAR: modifikasi_dokumen op "ekstrak_gambar" mengekstrak semua gambar dari PDF menjadi file PNG (path-nya dikembalikan dan otomatis jadi file milik user); op "sisip_gambar" menyisipkan file gambar (png/jpg/webp) ke dokumen Word. Untuk memindahkan gambar PDF → Word, panggil ekstrak_gambar dulu lalu sisip_gambar dengan path hasilnya.',
     'PENTING untuk GAMBAR ke dokumen: teks placeholder seperti "[Gambar 1]" TIDAK menyisipkan gambar apa pun — setiap gambar HARUS dimasukkan lewat op "sisip_gambar" (panggil sekali per gambar, boleh langsung beruntun tanpa menunggu analisis panjang). Jangan berhenti sebelum semua gambar yang diminta user benar-benar tersisip; sisanya cukup dijelaskan singkat di akhir.',

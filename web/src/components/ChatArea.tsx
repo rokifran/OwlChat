@@ -22,6 +22,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { useChat } from '../contexts/ChatContext';
+import { useLang } from '../contexts/LanguageContext';
 import ModelSelect from './ModelSelect';
 import EffortSelect from './EffortSelect';
 import Markdown from './Markdown';
@@ -69,6 +70,7 @@ function UsageFooter({
 // Tombol aksi pesan — selalu tampak (aturan 9: jangan hover-only).
 function MessageActions({ content }: { content: string }) {
   const [copied, setCopied] = useState(false);
+  const { t } = useLang();
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(content);
@@ -87,11 +89,11 @@ function MessageActions({ content }: { content: string }) {
     <button type="button" className="msg-action" onClick={() => void copy()}>
       {copied ? (
         <>
-          <Check className="icon" size={13} aria-hidden="true" /> Tersalin
+          <Check className="icon" size={13} aria-hidden="true" /> {t('msg.copied')}
         </>
       ) : (
         <>
-          <Copy className="icon" size={13} aria-hidden="true" /> Salin
+          <Copy className="icon" size={13} aria-hidden="true" /> {t('msg.copy')}
         </>
       )}
     </button>
@@ -126,11 +128,12 @@ function ThoughtSteps({
   thinking?: string | null;
   live?: boolean;
 }) {
+  const { t } = useLang();
   if (!steps.length && !thinking && !live) return null;
   const bits: string[] = [];
   if (steps.length) bits.push(`${steps.length} tool`);
-  if (thinking) bits.push('berpikir');
-  const label = bits.length ? bits.join(' + ') : 'sedang bekerja';
+  if (thinking) bits.push(t('think.thinking'));
+  const label = bits.length ? bits.join(' + ') : t('think.working');
   return (
     <details className="thought">
       <summary className="thought-summary">
@@ -174,6 +177,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     dismissUploadError,
     setPreviewFile,
   } = useChat();
+  const { t } = useLang();
   const [input, setInput] = useState('');
   // Dropzone overlay: true saat file sedang diseret di atas area chat.
   const [dragging, setDragging] = useState(false);
@@ -313,11 +317,11 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     >
       {dragging && (
         <div className="chat-dropzone" role="status">
-          Lepaskan file untuk melampirkan
+          {t('chat.dropzone')}
         </div>
       )}
       <header className="chat-top">
-        <button className="chat-menu" aria-label="Buka menu" onClick={onOpenMenu}>
+        <button className="chat-menu" aria-label={t('chat.openMenu')} onClick={onOpenMenu}>
           <Menu className="icon" size={18} aria-hidden="true" />
         </button>
         <ModelSelect />
@@ -328,15 +332,15 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
           <span>
             <Ban className="icon" size={15} aria-hidden="true" /> {quotaBlocked}
           </span>
-          <button onClick={() => window.location.assign('#')}>Lihat pemakaian</button>
+          <button onClick={() => window.location.assign('#')}>{t('chat.quotaBlockedBtn')}</button>
         </div>
       )}
       {quotaWarning && !quotaBlocked && (
         <div className="chat-banner chat-banner-warning" role="status">
           <span>
-            <TriangleAlert className="icon" size={15} aria-hidden="true" /> Pemakaian mendekati batas ({quotaWarning})
+            <TriangleAlert className="icon" size={15} aria-hidden="true" /> {t('chat.quotaWarn', { detail: quotaWarning })}
           </span>
-          <button onClick={dismissQuotaWarning} aria-label="Tutup peringatan">
+          <button onClick={dismissQuotaWarning} aria-label={t('chat.closeWarn')}>
             ×
           </button>
         </div>
@@ -346,7 +350,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
           <span style={{ whiteSpace: 'pre-line' }}>
             <TriangleAlert className="icon" size={15} aria-hidden="true" /> {uploadError}
           </span>
-          <button onClick={dismissUploadError} aria-label="Tutup pesan error">
+          <button onClick={dismissUploadError} aria-label={t('chat.closeErr')}>
             ×
           </button>
         </div>
@@ -362,16 +366,14 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
         {!activeChatId && messages.length === 0 && !stream.streaming && (
           <div className="chat-empty">
             <img className="chat-empty-logo" src="/owlchat-icon.svg" alt="" aria-hidden="true" />
-            <h2 className="chat-empty-title">Ada yang bisa dibantu?</h2>
-            <p className="chat-empty-sub">
-              Tanyakan apa saja, atau lampirkan PDF/DOCX/Excel untuk diolah.
-            </p>
+            <h2 className="chat-empty-title">{t('chat.emptyTitle')}</h2>
+            <p className="chat-empty-sub">{t('chat.emptySub')}</p>
             <div className="chat-empty-suggest">
               {[
-                'Ringkas dokumen yang kusisipkan',
-                'Buat diagram alur dari deskripsiku',
-                'Jelaskan kode di tautan ini',
-                'Bantu menulis email balasan',
+                t('sugg.1'),
+                t('sugg.2'),
+                t('sugg.3'),
+                t('sugg.4'),
               ].map((s) => (
                 <button
                   key={s}
@@ -398,7 +400,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                     <button
                       key={f.id}
                       className="msg-file"
-                      title={`Buka pratinjau ${f.name}`}
+                      title={t('chat.preview', { name: f.name })}
                       onClick={() => setPreviewFile(f)}
                     >
                       <span aria-hidden="true" className="msg-file-icon">
@@ -475,7 +477,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
         )}
       </div>
       {checkpoints.length >= 3 && (
-        <nav className="chat-checkpoints" aria-label="Lompat ke pesan">
+        <nav className="chat-checkpoints" aria-label={t('chat.jumpAria')}>
           {checkpoints.map((m) => (
             <button
               key={m.id}
@@ -497,8 +499,8 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
           type="button"
           className="chat-scrollbtn"
           onClick={scrollToBottom}
-          aria-label="Ke pesan terakhir"
-          title="Ke pesan terakhir"
+          aria-label={t('chat.toLatest')}
+          title={t('chat.toLatest')}
         >
           <ChevronDown size={18} aria-hidden="true" />
         </button>
@@ -513,7 +515,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                   <button
                     type="button"
                     className="chat-file-main"
-                    title={`Buka pratinjau ${f.name}`}
+                    title={t('chat.preview', { name: f.name })}
                     onClick={() => setPreviewFile(f)}
                   >
                     {f.mime?.startsWith('image/') ? (
@@ -535,7 +537,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                   <button
                     type="button"
                     className="chat-file-remove"
-                    aria-label={`Hapus ${f.name}`}
+                    aria-label={t('chat.removeFile', { name: f.name })}
                     onClick={(e) => {
                       e.stopPropagation();
                       removePendingFile(f.id);
@@ -550,16 +552,16 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
               <span className="chat-file-chip chat-link-chip" title={pendingLink}>
                 <Link2 className="icon" size={12} aria-hidden="true" />
                 <span className="chat-chip-text">{pendingLink.replace(/^https?:\/\//, '').slice(0, 40)}</span>
-                <button type="button" aria-label="Hapus tautan" onClick={removePendingLink}>
+                <button type="button" aria-label={t('chat.removeLink')} onClick={removePendingLink}>
                   ×
                 </button>
               </span>
             )}
             {pinned.map((s) => (
-              <span key={s.id} className="chat-file-chip chat-skill-chip" title="Skill dipin untuk percakapan ini">
+              <span key={s.id} className="chat-file-chip chat-skill-chip" title={t('chat.pinnedTitle')}>
                 <Puzzle className="icon" size={12} aria-hidden="true" />
                 <span className="chat-chip-text">{s.name}</span>
-                <button type="button" aria-label={`Lepas skill ${s.name}`} onClick={() => void unpinSkill(s.id)}>
+                <button type="button" aria-label={t('chat.unpin', { name: s.name })} onClick={() => void unpinSkill(s.id)}>
                   ×
                 </button>
               </span>
@@ -581,8 +583,8 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
             <button
               type="button"
               className="chat-attach"
-              title="Lampirkan file, tautan, atau skill"
-              aria-label="Lampirkan file, tautan, atau skill"
+              title={t('chat.attach')}
+              aria-label={t('chat.attach')}
               aria-expanded={plusOpen}
               onClick={() => (plusOpen ? setPlusOpen(false) : openPlus('root'))}
             >
@@ -601,8 +603,8 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                         fileInputRef.current?.click();
                       }}
                     >
-                      <Paperclip className="icon" size={15} aria-hidden="true" /> Lampirkan file
-                      <span className="chat-plus-hint">Semua format file</span>
+                      <Paperclip className="icon" size={15} aria-hidden="true" /> {t('menu.file')}
+                      <span className="chat-plus-hint">{t('menu.fileHint')}</span>
                     </button>
                     <button
                       type="button"
@@ -610,8 +612,8 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                       className="chat-plus-item"
                       onClick={() => openPlus('link')}
                     >
-                      <Link2 className="icon" size={15} aria-hidden="true" /> Lampirkan tautan
-                      <span className="chat-plus-hint">Isi halaman jadi konteks</span>
+                      <Link2 className="icon" size={15} aria-hidden="true" /> {t('menu.link')}
+                      <span className="chat-plus-hint">{t('menu.linkHint')}</span>
                     </button>
                     <button
                       type="button"
@@ -619,8 +621,8 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                       className="chat-plus-item"
                       onClick={() => openPlus('skill')}
                     >
-                      <Puzzle className="icon" size={15} aria-hidden="true" /> Gunakan skill
-                      <span className="chat-plus-hint">Pin skill ke percakapan ini</span>
+                      <Puzzle className="icon" size={15} aria-hidden="true" /> {t('menu.skill')}
+                      <span className="chat-plus-hint">{t('menu.skillHint')}</span>
                     </button>
                   </>
                 )}
@@ -642,11 +644,11 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                         }
                       }}
                       placeholder="https://…"
-                      aria-label="URL tautan"
+                      aria-label={t('menu.linkAria')}
                     />
                     <div className="chat-plus-actions">
                       <button type="button" className="chat-plus-item" onClick={() => openPlus('root')}>
-                        ← Kembali
+                        {t('menu.back')}
                       </button>
                       <button
                         type="button"
@@ -659,7 +661,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                           setPlusOpen(false);
                         }}
                       >
-                        Lampirkan
+                        {t('menu.attach')}
                       </button>
                     </div>
                   </div>
@@ -671,7 +673,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                       className="chat-plus-item chat-plus-back"
                       onClick={() => openPlus('root')}
                     >
-                      ← Kembali
+                      {t('menu.back')}
                     </button>
                     {skills.map((s) => {
                       const already = pinned.some((p) => p.id === s.id);
@@ -689,12 +691,12 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                           }}
                         >
                           <Puzzle className="icon" size={15} aria-hidden="true" /> {s.name}
-                          <span className="chat-plus-hint">{already ? 'sudah dipin' : 'pin ke chat ini'}</span>
+                          <span className="chat-plus-hint">{already ? t('menu.pinned') : t('menu.pinHint')}</span>
                         </button>
                       );
                     })}
                     {skills.length === 0 && (
-                      <span className="chat-plus-empty">Belum ada skill aktif.</span>
+                      <span className="chat-plus-empty">{t('menu.noSkills')}</span>
                     )}
                   </div>
                 )}
@@ -727,7 +729,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                 void addFiles(files);
               }
             }}
-            placeholder="Tulis pesan…"
+            placeholder={t('chat.placeholder')}
             rows={1}
           />
           {stream.streaming ? (
@@ -735,8 +737,8 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
               type="button"
               className="chat-send chat-send-stop"
               onClick={stopStream}
-              aria-label="Berhenti"
-              title="Berhenti"
+              aria-label={t('chat.stop')}
+              title={t('chat.stop')}
             >
               <Square size={16} aria-hidden="true" fill="currentColor" />
             </button>
@@ -744,14 +746,14 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
             <button
               className="chat-send"
               disabled={!input.trim()}
-              aria-label="Kirim"
+              aria-label={t('chat.send')}
               aria-disabled={!input.trim()}
             >
               <ArrowUp size={18} aria-hidden="true" />
             </button>
           )}
         </div>
-        <p className="chat-hint">OwlChat bisa keliru — periksa informasi penting.</p>
+        <p className="chat-hint">{t('chat.hint')}</p>
       </form>
     </main>
   );

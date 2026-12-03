@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { useLang } from '../../contexts/LanguageContext';
 import '../usage.css';
 
 export function MemoriToggle() {
+  const { t } = useLang();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
     fetch('/api/usage/memori')
@@ -15,18 +17,18 @@ export function MemoriToggle() {
       setEnabled(d.enabled);
     }
   }
-  if (enabled === null) return <p className="usage-empty">Memuat…</p>;
+  if (enabled === null) return <p className="usage-empty">{t('loading')}</p>;
   return (
     <div className="usage-mcp">
       <ul>
         <li>
           <span className="usage-skill-name">
-            Simpan &amp; recall memori
-            <small>Biar asisten mengingat fakta tentangmu lintas percakapan.</small>
+            {t('mem.title')}
+            <small>{t('mem.desc')}</small>
           </span>
           <label className="usage-switch">
             <input type="checkbox" role="switch" checked={enabled} onChange={() => void toggle()} />
-            <span>{enabled ? 'aktif' : 'mati'}</span>
+            <span>{enabled ? t('on') : t('off')}</span>
           </label>
         </li>
       </ul>

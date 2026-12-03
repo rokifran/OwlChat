@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useLang } from '../contexts/LanguageContext';
 import './usage.css';
 
 // Dialog konfirmasi sekali-pakai — pengganti window.confirm() native (T18).
@@ -7,7 +8,7 @@ import './usage.css';
 export default function ConfirmDialog({
   title,
   description,
-  confirmLabel = 'Hapus',
+  confirmLabel,
   danger = true,
   onConfirm,
   onCancel,
@@ -19,6 +20,7 @@ export default function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useLang();
   const dialogRef = useRef<HTMLDivElement>(null);
   const prevFocus = useRef<HTMLElement | null>(null);
 
@@ -66,10 +68,10 @@ export default function ConfirmDialog({
         {description && <p className="usage-dialog-hint">{description}</p>}
         <div className="usage-dialog-actions">
           <button type="button" className="confirm-cancel" onClick={onCancel}>
-            Batal
+            {t('cancel')}
           </button>
           <button type="button" className={danger ? 'usage-danger' : undefined} onClick={onConfirm}>
-            {confirmLabel}
+            {confirmLabel ?? t('delete')}
           </button>
         </div>
       </div>

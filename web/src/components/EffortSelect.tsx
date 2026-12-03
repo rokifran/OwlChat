@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Zap, Gauge, Sparkles } from 'lucide-react';
 import { useChat, EFFORTS, type Effort } from '../contexts/ChatContext';
+import { useLang } from '../contexts/LanguageContext';
 import './effortSelect.css';
 
 // Icon effort dari lucide — satu sistem icon dengan seluruh aplikasi.
@@ -20,8 +21,11 @@ function EffortIcon({ value, size = 15 }: { value: Effort; size?: number }) {
 // di PreviewPanel.
 export default function EffortSelect() {
   const { effort, setEffort } = useChat();
+  const { t } = useLang();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const labelOf = (v: Effort): string => t(`eff.${v}` as const);
+  const shortOf = (v: Effort): string => t(`eff.${v}Short` as const);
 
   // Tutup saat klik di luar.
   useEffect(() => {
@@ -51,13 +55,13 @@ export default function EffortSelect() {
         className="effort-btn"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="Effort reasoning"
-        title="Seberapa dalam model berpikir (reasoning effort)"
+        aria-label={t('eff.aria')}
+        title={t('eff.title')}
         onClick={() => setOpen((o) => !o)}
       >
         <EffortIcon value={current.value} />
-        <span className="effort-full">{current.label}</span>
-        <span className="effort-short">{current.short}</span>
+        <span className="effort-full">{labelOf(current.value)}</span>
+        <span className="effort-short">{shortOf(current.value)}</span>
         <span className="effort-chevron" aria-hidden="true">
           ▾
         </span>
@@ -75,7 +79,7 @@ export default function EffortSelect() {
               }}
             >
               <EffortIcon value={e.value} size={16} />
-              <span>{e.label}</span>
+              <span>{labelOf(e.value)}</span>
               {e.value === effort && <Check className="effort-check" size={14} aria-hidden="true" />}
             </button>
           ))}

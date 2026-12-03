@@ -5,19 +5,7 @@ export interface Spent {
   byModel?: { model: string; prompt_tokens: number; completion_tokens: number; cost_usd: number }[];
 }
 
-export const PERIOD_LABEL: Record<string, string> = {
-  daily: 'Hari ini',
-  weekly: 'Minggu ini',
-  monthly: 'Bulan ini',
-};
-
 export const usd = (v: number) => `$${v.toFixed(4)}`;
-
-export const lalu = (ms: number) => {
-  if (!ms) return '—';
-  const m = Math.floor((Date.now() - ms) / 60_000);
-  return m < 1 ? 'baru saja' : `${m} mnt lalu`;
-};
 
 export interface CredentialField {
   key: string;

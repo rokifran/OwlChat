@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import PasswordInput from './PasswordInput';
 import { useAuth } from '../contexts/AuthContext';
+import { useLang } from '../contexts/LanguageContext';
 import './login.css';
 
 export default function Login() {
   const { login } = useAuth();
+  const { t } = useLang();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export default function Login() {
           </p>
         )}
         <button className="login-submit" disabled={busy || !username || !password}>
-          {busy ? 'Memproses…' : 'Masuk'}
+          {busy ? t('login.busy') : t('login.submit')}
         </button>
       </form>
     </div>

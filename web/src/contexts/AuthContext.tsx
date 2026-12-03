@@ -5,6 +5,7 @@ export interface UserInfo {
   id: number;
   username: string;
   isAdmin: boolean;
+  language: 'id' | 'en';
 }
 
 interface AuthState {
@@ -12,6 +13,7 @@ interface AuthState {
   loading: boolean;
   login: (username: string, password: string) => Promise<string | null>;
   logout: () => Promise<void>;
+  setLanguage: (language: 'id' | 'en') => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -48,8 +50,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  // Bahasa UI (T20): update state lokal — endpoint PATCH dipanggil penelepon.
+  const setLanguage = useCallback(
+    (language: 'id' | 'en') =>
+      setUser((u) => (u && u.language === language ? u : u ? { ...u, language } : u)),
+    []
+  );
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, setLanguage }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from './AuthContext';
+import { useLang } from './LanguageContext';
 import type { PreviewFile } from '../components/PreviewPanel';
 
 export interface ChatSummary {
@@ -36,10 +37,11 @@ interface StreamState {
 }
 
 export type Effort = 'low' | 'medium' | 'high';
-export const EFFORTS: { value: Effort; label: string; short: string }[] = [
-  { value: 'low', label: 'Cepat (low)', short: 'Cepat' },
-  { value: 'medium', label: 'Seimbang (medium)', short: 'Seimbang' },
-  { value: 'high', label: 'Mendalam (high)', short: 'Mendalam' },
+// Label effort diterjemahkan via i18n keys eff.* (EffortSelect) — T20.
+export const EFFORTS: { value: Effort }[] = [
+  { value: 'low' },
+  { value: 'medium' },
+  { value: 'high' },
 ];
 
 interface ChatState {
@@ -85,6 +87,7 @@ const ChatContext = createContext<ChatState | null>(null);
 
 export function ChatProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const { t } = useLang();
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [activeChatId, setActiveChatId] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -143,7 +146,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         setPendingFiles((p) => [...p, d.file]);
       } else {
         const d = (await r.json().catch(() => null)) as { error?: string } | null;
-        errors.push(`${f.name || 'paste.png'}: ${d?.error ?? `gagal (${r.status})`}`);
+        errors.push(`${f.name || 'paste.png'}: ${d?.error ?? t('err.uploadFail', { status: r.status })}`);
       }
     }
     if (errors.length) setUploadError(errors.join('\n'));
@@ -347,7 +350,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         if (!r.ok || !r.body) {
           const err = (await r.json().catch(() => ({}))) as { error?: string; detail?: string };
           if (r.status === 402) {
-            setQuotaBlocked(err.detail ?? err.error ?? 'Kuota habis');
+            setQuotaBlocked(err.detail ?? err.error ?? t('err.quota'));
           }
           setMessages((m) => [
             ...m,
@@ -410,7 +413,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               doneTrace = (data.toolTrace as ChatMessage['toolCalls']) ?? null;
               doneThinking = (data.thinking as string | null) ?? null;
             } else if (event === 'error') {
-              streamError = (data.error as string) ?? 'Kesalahan tak dikenal';
+              streamError = (data.error as string) ?? t('err.unknown');
             }
           }
         }

@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Pencil, Trash2, X } from 'lucide-react';
 import ConfirmDialog from '../ConfirmDialog';
-import { lalu, type CredentialField, type McpConn, type McpServer } from './shared';
+import { useLang } from '../../contexts/LanguageContext';
+import type { CredentialField, McpConn, McpServer } from './shared';
 import '../usage.css';
 
 export function McpAdmin() {
+  const { t } = useLang();
+  // "Terakhir dipakai" — label ikut bahasa (menggantikan shared.lalu).
+  const ago = (ms: number) => {
+    if (!ms) return '—';
+    const m = Math.floor((Date.now() - ms) / 60_000);
+    return m < 1 ? t('shared.justNow') : t('shared.minAgo', { m });
+  };
   const [servers, setServers] = useState<McpServer[]>([]);
   const [conns, setConns] = useState<McpConn[]>([]);
   const [name, setName] = useState('');
@@ -79,11 +87,11 @@ export function McpAdmin() {
       <table className="usage-table">
         <thead>
           <tr>
-            <th>Nama</th>
-            <th>Perintah (stdio)</th>
-            <th>Kredensial</th>
-            <th>User aktif</th>
-            <th>Aksi</th>
+            <th>{t('mcp.thName')}</th>
+            <th>{t('mcp.thCommand')}</th>
+            <th>{t('mcp.thCred')}</th>
+            <th>{t('mcp.thUsers')}</th>
+            <th>{t('mcp.thActions')}</th>
           </tr>
         </thead>
         <tbody>
@@ -99,16 +107,16 @@ export function McpAdmin() {
               <tr key={s.id}>
                 <td>{s.name}</td>
                 <td className="usage-mono">{s.command}</td>
-                <td>{n > 0 ? `${n} field` : '-'}</td>
+                <td>{n > 0 ? t('mcp.fields', { n }) : '-'}</td>
                 <td>{s.enabled_count}</td>
                 <td className="usage-actions">
-                  <button className="usage-icon-btn" aria-label={`Edit ${s.name}`} title="Edit" onClick={() => startEdit(s)}>
+                  <button className="usage-icon-btn" aria-label={t('mcp.editAria', { name: s.name })} title={t('edit')} onClick={() => startEdit(s)}>
                     <Pencil size={14} aria-hidden="true" />
                   </button>
                   <button
                     className="usage-danger usage-icon-btn"
-                    aria-label={`Hapus ${s.name}`}
-                    title="Hapus"
+                    aria-label={t('mcp.deleteAria', { name: s.name })}
+                    title={t('delete')}
                     onClick={() => setHapusTarget(s)}
                   >
                     <Trash2 size={14} aria-hidden="true" />
@@ -120,35 +128,35 @@ export function McpAdmin() {
           {servers.length === 0 && (
             <tr>
               <td colSpan={5} className="usage-empty">
-                Belum ada MCP eksternal.
+                {t('mcp.empty')}
               </td>
             </tr>
           )}
         </tbody>
       </table>
       <form className="usage-form" onSubmit={add}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="nama (mis. github)" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('mcp.phName')} />
         <input
           value={command}
           onChange={(e) => setCommand(e.target.value)}
-          placeholder='perintah, mis. npx -y @modelcontextprotocol/server-github'
+          placeholder={t('mcp.phCommand')}
         />
-        <button disabled={!name || !command}>{editing ? 'Simpan' : 'Daftarkan'}</button>
+        <button disabled={!name || !command}>{editing ? t('save') : t('mcp.register')}</button>
         {editing && (
           <button type="button" onClick={resetForm}>
-            Batal
+            {t('cancel')}
           </button>
         )}
       </form>
-      <h4 className="usage-subtitle">Koneksi MCP aktif</h4>
+      <h4 className="usage-subtitle">{t('mcp.connTitle')}</h4>
       <table className="usage-table">
         <thead>
           <tr>
-            <th>User</th>
-            <th>Server</th>
-            <th>Status</th>
-            <th>Tool</th>
-            <th>Terakhir dipakai</th>
+            <th>{t('mcp.thConnUser')}</th>
+            <th>{t('mcp.thServer')}</th>
+            <th>{t('mcp.thStatus')}</th>
+            <th>{t('mcp.thTools')}</th>
+            <th>{t('mcp.thLast')}</th>
           </tr>
         </thead>
         <tbody>
@@ -159,20 +167,20 @@ export function McpAdmin() {
               <td>
                 {k.error ? (
                   <span className="usage-over" title={k.error}>
-                    gagal
+                    {t('failed')}
                   </span>
                 ) : (
-                  <span className="usage-ok">tersambung</span>
+                  <span className="usage-ok">{t('connected')}</span>
                 )}
               </td>
               <td>{k.error ? '—' : k.tools}</td>
-              <td>{k.error ? '—' : lalu(k.lastUsed)}</td>
+              <td>{k.error ? '—' : ago(k.lastUsed)}</td>
             </tr>
           ))}
           {conns.length === 0 && (
             <tr>
               <td colSpan={5} className="usage-empty">
-                Tidak ada koneksi aktif — MCP baru dispawn saat dipakai di chat.
+                {t('mcp.connEmpty')}
               </td>
             </tr>
           )}
@@ -180,10 +188,9 @@ export function McpAdmin() {
       </table>
       <div className="usage-cred-editor">
         <div className="usage-cred-editor-head">
-          <strong>Kredensial untuk user</strong>
+          <strong>{t('mcp.credForUser')}</strong>
           <span className="usage-cred-editor-hint">
-            KEY ENV dikirim ke proses MCP; label yang dilihat user. Centang
-            &ldquo;wajib&rdquo; agar user tidak bisa mengaktifkan MCP sebelum mengisinya.
+            {t('mcp.credHint')}
           </span>
         </div>
         {creds.map((c, i) => (
@@ -191,31 +198,31 @@ export function McpAdmin() {
             <input
               value={c.key}
               onChange={(e) => setCred(i, { key: e.target.value })}
-              placeholder="KEY ENV, mis. GITHUB_PERSONAL_ACCESS_TOKEN"
-              aria-label={`KEY ENV kredensial ${i + 1}`}
+              placeholder={t('mcp.phEnv')}
+              aria-label={t('mcp.envAria', { n: i + 1 })}
               spellCheck={false}
               autoComplete="off"
             />
             <input
               value={c.label}
               onChange={(e) => setCred(i, { label: e.target.value })}
-              placeholder="Label, mis. GitHub Token"
-              aria-label={`Label tampilan kredensial ${i + 1}`}
+              placeholder={t('mcp.phLabel')}
+              aria-label={t('mcp.labelAria', { n: i + 1 })}
             />
-            <label className="usage-cred-editor-req usage-switch" title="User harus mengisi sebelum bisa mengaktifkan MCP">
+            <label className="usage-cred-editor-req usage-switch" title={t('mcp.reqTitle')}>
               <input
                 type="checkbox"
                 role="switch"
                 checked={c.required}
                 onChange={(e) => setCred(i, { required: e.target.checked })}
               />
-              <span>{c.required ? 'wajib' : 'opsional'}</span>
+              <span>{c.required ? t('mcp.req') : t('mcp.opt')}</span>
             </label>
             <button
               type="button"
               className="usage-cred-editor-del usage-icon-btn"
               onClick={() => setCreds((cs) => cs.filter((_, j) => j !== i))}
-              aria-label={`Hapus kredensial ${c.label || c.key || i + 1}`}
+              aria-label={t('mcp.delCred', { name: c.label || c.key || i + 1 })}
             >
               <X size={14} aria-hidden="true" />
             </button>
@@ -226,12 +233,12 @@ export function McpAdmin() {
           className="usage-cred-editor-add"
           onClick={() => setCreds((cs) => [...cs, { key: '', label: '', required: true }])}
         >
-          + Tambah kredensial
+          {t('mcp.addCred')}
         </button>
       </div>
       {hapusTarget && (
         <ConfirmDialog
-          title={`Hapus MCP server "${hapusTarget.name}"?`}
+          title={t('confirm.deleteMcp', { name: hapusTarget.name })}
           onConfirm={() => void remove(hapusTarget)}
           onCancel={() => setHapusTarget(null)}
         />

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Trash2, TriangleAlert } from 'lucide-react';
 import ConfirmDialog from '../ConfirmDialog';
+import { useLang } from '../../contexts/LanguageContext';
 import type { Skill } from './shared';
 import '../usage.css';
 
 export function SkillsAdmin() {
+  const { t } = useLang();
   const [skills, setSkills] = useState<Skill[]>([]);
   const [name, setName] = useState('');
   const [markdown, setMarkdown] = useState('');
@@ -38,11 +40,11 @@ export function SkillsAdmin() {
       body: JSON.stringify({ markdown, name: name || undefined }),
     });
     const d = (await r.json()) as { error?: string; skill?: { name: string } };
-    if (!r.ok) setMsg({ ok: false, text: d.error ?? 'Gagal memasang skill' });
+    if (!r.ok) setMsg({ ok: false, text: d.error ?? t('err.install') });
     else {
       setMarkdown('');
       setName('');
-      setMsg({ ok: true, text: `Skill "${d.skill?.name}" terpasang.` });
+      setMsg({ ok: true, text: t('skill.installed', { name: d.skill?.name ?? '' }) });
       void load();
     }
   }
@@ -56,13 +58,13 @@ export function SkillsAdmin() {
     fd.append('file', file);
     const r = await fetch('/api/admin/skills/upload', { method: 'POST', body: fd });
     const d = (await r.json()) as { error?: string; skill?: { name: string }; skippedFiles?: number };
-    if (!r.ok) setMsg({ ok: false, text: d.error ?? 'Gagal memasang skill' });
+    if (!r.ok) setMsg({ ok: false, text: d.error ?? t('err.install') });
     else {
       setMsg({
         ok: true,
         text:
-          `Skill "${d.skill?.name}" terpasang.` +
-          (d.skippedFiles ? ` (${d.skippedFiles} file lain di .zip diabaikan)` : ''),
+          t('skill.installed', { name: d.skill?.name ?? '' }) +
+          (d.skippedFiles ? t('skill.skipped', { n: d.skippedFiles }) : ''),
       });
       void load();
     }
@@ -85,15 +87,15 @@ export function SkillsAdmin() {
       files?: number;
       hasScripts?: boolean;
     };
-    if (!r.ok) setMsg({ ok: false, text: d.error ?? 'Gagal install dari GitHub' });
+    if (!r.ok) setMsg({ ok: false, text: d.error ?? t('err.repo') });
     else {
       setRepoInput('');
       setRepoSkill('');
       setMsg({
         ok: true,
         text:
-          `Skill "${d.skill?.name}" terinstall (${d.files} file).` +
-          (d.hasScripts ? ' PERHATIAN: ada script — tidak dieksekusi, hanya bisa dibaca model.' : ''),
+          t('skill.repoInstalled', { name: d.skill?.name ?? '', n: d.files ?? 0 }) +
+          (d.hasScripts ? t('skill.scriptsWarn') : ''),
       });
       void load();
     }
@@ -119,12 +121,12 @@ export function SkillsAdmin() {
       <table className="usage-table">
         <thead>
           <tr>
-            <th>Nama</th>
-            <th>Deskripsi</th>
-            <th>File</th>
-            <th>User aktif</th>
-            <th>Status</th>
-            <th>Aksi</th>
+            <th>{t('skill.thName')}</th>
+            <th>{t('skill.thDesc')}</th>
+            <th>{t('skill.thFile')}</th>
+            <th>{t('skill.thUsers')}</th>
+            <th>{t('skill.thStatus')}</th>
+            <th>{t('skill.thActions')}</th>
           </tr>
         </thead>
         <tbody>
@@ -140,9 +142,9 @@ export function SkillsAdmin() {
                   {s.hasScripts && (
                     <span
                       className="usage-pill warn"
-                      title="Ada script di skill ini — disimpan & bisa dibaca model, tidak dieksekusi"
+                      title={t('skill.scriptTitle')}
                     >
-                      <TriangleAlert className="icon" size={11} aria-hidden="true" /> script
+                      <TriangleAlert className="icon" size={11} aria-hidden="true" /> {t('skill.script')}
                     </span>
                   )}
                 </span>
@@ -150,24 +152,27 @@ export function SkillsAdmin() {
               <td>{s.enabled_count}</td>
               <td>
                 <span className={`usage-pill ${s.enabled === 1 ? 'on' : 'off'}`}>
-                  {s.enabled === 1 ? 'aktif' : 'mati'}
+                  {s.enabled === 1 ? t('on') : t('off')}
                 </span>
               </td>
               <td className="usage-actions">
                 {/* Aktifkan/Matikan = switch; label status pill di kolom Status tetap. */}
-                <label className="usage-switch" title={s.enabled === 1 ? 'Matikan' : 'Aktifkan'}>
+                <label className="usage-switch" title={s.enabled === 1 ? t('skill.off') : t('skill.on')}>
                   <input
                     type="checkbox"
                     role="switch"
                     checked={s.enabled === 1}
-                    aria-label={`${s.enabled === 1 ? 'Matikan' : 'Aktifkan'} skill ${s.name}`}
+                    aria-label={t('skill.switchAria', {
+                      action: s.enabled === 1 ? t('skill.off') : t('skill.on'),
+                      name: s.name,
+                    })}
                     onChange={() => void toggle(s)}
                   />
                 </label>
                 <button
                   className="usage-danger usage-icon-btn"
-                  aria-label={`Hapus skill ${s.name}`}
-                  title="Hapus"
+                  aria-label={t('skill.deleteAria', { name: s.name })}
+                  title={t('delete')}
                   onClick={() => setHapusTarget(s)}
                 >
                   <Trash2 size={14} aria-hidden="true" />
@@ -178,7 +183,7 @@ export function SkillsAdmin() {
           {skills.length === 0 && (
             <tr>
               <td colSpan={6} className="usage-empty">
-                Belum ada skill terpasang.
+                {t('skill.empty')}
               </td>
             </tr>
           )}
@@ -187,7 +192,7 @@ export function SkillsAdmin() {
       <div className="usage-skill-forms">
       <form className="usage-skill-form" onSubmit={installRepo}>
         <label>
-          Install dari GitHub <span className="usage-skill-hint">(paste perintah <span className="usage-mono">npx skills add …</span> atau URL repo)</span>
+          {t('skill.repoLabel')} <span className="usage-skill-hint">{t('skill.repoHint')}</span>
           <input
             type="text"
             value={repoInput}
@@ -196,7 +201,7 @@ export function SkillsAdmin() {
           />
         </label>
         <label>
-          Nama skill <span className="usage-skill-hint">(opsional — dari --skill atau URL)</span>
+          {t('skill.nameLabel')} <span className="usage-skill-hint">{t('skill.nameOpt1')}</span>
           <input
             type="text"
             value={repoSkill}
@@ -206,16 +211,16 @@ export function SkillsAdmin() {
         </label>
         <div className="usage-skill-actions">
           <button type="submit" disabled={!repoInput.trim()}>
-            Install dari GitHub
+            {t('skill.repoBtn')}
           </button>
           <span className="usage-skill-hint">
-            Folder skill diunduh utuh (multi-file). Script hanya disimpan, tidak dieksekusi.
+            {t('skill.repoHint2')}
           </span>
         </div>
       </form>
       <form className="usage-skill-form" onSubmit={add}>
         <label>
-          Nama skill <span className="usage-skill-hint">(opsional — otomatis dari frontmatter name:)</span>
+          {t('skill.nameLabel')} <span className="usage-skill-hint">{t('skill.nameOpt2')}</span>
           <input
             type="text"
             value={name}
@@ -224,7 +229,7 @@ export function SkillsAdmin() {
           />
         </label>
         <label>
-          Markdown skill
+          {t('skill.mdLabel')}
           <textarea
             value={markdown}
             onChange={(e) => setMarkdown(e.target.value)}
@@ -233,19 +238,19 @@ export function SkillsAdmin() {
           />
         </label>
         <div className={`usage-skill-counter${overLimit ? ' over' : ''}`} aria-live="polite">
-          {markdown.length.toLocaleString('id-ID')} / 64.000 karakter
+          {t('skill.counter', { n: markdown.length.toLocaleString('id-ID') })}
         </div>
         <div className="usage-skill-actions">
           <button type="submit" disabled={!markdown.trim() || overLimit}>
-            Pasang skill
+            {t('skill.install')}
           </button>
           <label className="usage-skill-upload">
-            Upload .md / .zip…
+            {t('skill.upload')}
             <input
               type="file"
               accept=".md,.zip"
               onChange={(e) => void upload(e)}
-              title="Upload file .md atau .zip berisi SKILL.md"
+              title={t('skill.uploadTitle')}
             />
           </label>
           {msg && (
@@ -258,7 +263,7 @@ export function SkillsAdmin() {
       </div>
       {hapusTarget && (
         <ConfirmDialog
-          title={`Hapus skill "${hapusTarget.name}"?`}
+          title={t('confirm.deleteSkill', { name: hapusTarget.name })}
           onConfirm={() => void remove(hapusTarget)}
           onCancel={() => setHapusTarget(null)}
         />

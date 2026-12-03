@@ -12,6 +12,7 @@ interface UserRow {
   password_hash: string;
   is_admin: number;
   is_active: number;
+  language: string;
 }
 
 const TOKEN_COOKIE = 'owlchat_token';
@@ -45,7 +46,15 @@ auth.post('/login', async (c) => {
   }
   const { token } = issueToken(user.username, user.id);
   setTokenCookie(c, token);
-  return c.json({ token, user: { id: user.id, username: user.username, isAdmin: user.is_admin === 1 } });
+  return c.json({
+    token,
+    user: {
+      id: user.id,
+      username: user.username,
+      isAdmin: user.is_admin === 1,
+      language: user.language === 'en' ? 'en' : 'id',
+    },
+  });
 });
 
 auth.post('/logout', (c) => {
@@ -56,10 +65,17 @@ auth.post('/logout', (c) => {
 auth.get('/me', requireAuth, (c) => {
   const u = getAuthUser(c)!;
   // isAdmin tidak ada di token JWT — ambil dari DB (getAuthUser selalu false).
-  const row = db.prepare('SELECT is_admin FROM users WHERE id = ?').get(u.id) as
-    | { is_admin: number }
+  const row = db.prepare('SELECT is_admin, language FROM users WHERE id = ?').get(u.id) as
+    | { is_admin: number; language: string }
     | undefined;
-  return c.json({ user: { id: u.id, username: u.username, isAdmin: row?.is_admin === 1 } });
+  return c.json({
+    user: {
+      id: u.id,
+      username: u.username,
+      isAdmin: row?.is_admin === 1,
+      language: row?.language === 'en' ? 'en' : 'id',
+    },
+  });
 });
 
 // register hanya untuk admin (buat akun) — dipindah ke /api/admin di Fase 2.

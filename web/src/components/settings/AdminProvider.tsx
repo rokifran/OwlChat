@@ -3,9 +3,11 @@ import { FlaskConical, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { ApiProvider } from './shared';
 import ConfirmDialog from '../ConfirmDialog';
 import PasswordInput from '../PasswordInput';
+import { useLang } from '../../contexts/LanguageContext';
 import '../usage.css';
 
 export function ProviderAdmin() {
+  const { t } = useLang();
   const [providers, setProviders] = useState<ApiProvider[]>([]);
   const [name, setName] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
@@ -39,7 +41,7 @@ export function ProviderAdmin() {
       body: JSON.stringify({ name, baseUrl, apiKey }),
     });
     const d = (await r.json()) as { error?: string };
-    if (!r.ok) setError(d.error ?? 'Gagal menambahkan provider');
+    if (!r.ok) setError(d.error ?? t('err.addProvider'));
     else {
       setName('');
       setBaseUrl('');
@@ -82,12 +84,12 @@ export function ProviderAdmin() {
   }
 
   async function uji(p: ApiProvider) {
-    setTest((t) => ({ ...t, [p.id]: 'menguji…' }));
+    setTest((t2) => ({ ...t2, [p.id]: t('testing') }));
     const r = await fetch(`/api/admin/providers/${p.id}/test`, { method: 'POST' });
     const d = (await r.json()) as { ok?: boolean; models?: number; error?: string };
-    setTest((t) => ({
-      ...t,
-      [p.id]: d.ok ? `ok — ${d.models} model` : `gagal: ${d.error ?? 'tak diketahui'}`,
+    setTest((t2) => ({
+      ...t2,
+      [p.id]: d.ok ? t('prov.testOk', { n: d.models ?? 0 }) : t('testFail', { err: d.error ?? t('prov.testFailUnknown') }),
     }));
   }
 
@@ -96,10 +98,10 @@ export function ProviderAdmin() {
       <table className="usage-table">
         <thead>
           <tr>
-            <th>Nama</th>
-            <th>Endpoint</th>
-            <th>Status</th>
-            <th>Aksi</th>
+            <th>{t('prov.thName')}</th>
+            <th>{t('prov.thEndpoint')}</th>
+            <th>{t('prov.thStatus')}</th>
+            <th>{t('prov.thActions')}</th>
           </tr>
         </thead>
         <tbody>
@@ -107,35 +109,38 @@ export function ProviderAdmin() {
             <tr key={p.id}>
               <td className="usage-mono">{p.name}/</td>
               <td className="usage-mono">
-                {p.baseUrl} {p.hasKey ? '' : '(tanpa key)'}
+                {p.baseUrl} {p.hasKey ? '' : t('prov.noKey')}
               </td>
               <td>
                 <span className={p.isActive ? 'usage-ok' : 'usage-over'}>
-                  {p.isActive ? 'aktif' : 'nonaktif'}
+                  {p.isActive ? t('active') : t('inactive')}
                 </span>
                 {test[p.id] && <span className="usage-test">{test[p.id]}</span>}
               </td>
               <td className="usage-actions">
                 {/* Uji = FlaskConical; Aktifkan/Matikan = switch (duplikat kolom Status). */}
-                <button className="usage-icon-btn" aria-label={`Uji koneksi ${p.name}`} title="Uji" onClick={() => void uji(p)}>
+                <button className="usage-icon-btn" aria-label={t('prov.testAria', { name: p.name })} title={t('test')} onClick={() => void uji(p)}>
                   <FlaskConical size={14} aria-hidden="true" />
                 </button>
-                <button className="usage-icon-btn" aria-label={`Edit ${p.name}`} title="Edit" onClick={() => edit(p)}>
+                <button className="usage-icon-btn" aria-label={t('prov.editAria', { name: p.name })} title={t('edit')} onClick={() => edit(p)}>
                   <Pencil size={14} aria-hidden="true" />
                 </button>
-                <label className="usage-switch" title={p.isActive ? 'Matikan' : 'Aktifkan'}>
+                <label className="usage-switch" title={p.isActive ? t('prov.off') : t('prov.on')}>
                   <input
                     type="checkbox"
                     role="switch"
                     checked={p.isActive}
-                    aria-label={`${p.isActive ? 'Matikan' : 'Aktifkan'} ${p.name}`}
+                    aria-label={t('admin.switchAria', {
+                      action: p.isActive ? t('prov.off') : t('prov.on'),
+                      name: p.name,
+                    })}
                     onChange={() => void toggle(p)}
                   />
                 </label>
                 <button
                   className="usage-danger usage-icon-btn"
-                  aria-label={`Hapus ${p.name}`}
-                  title="Hapus"
+                  aria-label={t('prov.deleteAria', { name: p.name })}
+                  title={t('delete')}
                   onClick={() => setHapusTarget(p)}
                 >
                   <Trash2 size={14} aria-hidden="true" />
@@ -146,7 +151,7 @@ export function ProviderAdmin() {
           {providers.length === 0 && (
             <tr>
               <td colSpan={4} className="usage-empty">
-                Belum ada provider tambahan — default dari env tetap dipakai.
+                {t('prov.empty')}
               </td>
             </tr>
           )}
@@ -156,23 +161,23 @@ export function ProviderAdmin() {
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="nama (mis. openai)"
+          placeholder={t('prov.phName')}
         />
         <input
           value={baseUrl}
           onChange={(e) => setBaseUrl(e.target.value)}
-          placeholder="endpoint, mis. https://api.openai.com/v1"
+          placeholder={t('prov.phEndpoint')}
         />
         <PasswordInput
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
-          placeholder="api key (opsional)"
+          placeholder={t('prov.phKey')}
         />
         <button
           disabled={!name || !baseUrl}
           className="usage-icon-btn"
-          aria-label="Tambah provider"
-          title="Tambah"
+          aria-label={t('prov.addAria')}
+          title={t('prov.add')}
         >
           <Plus size={16} aria-hidden="true" />
         </button>
@@ -180,8 +185,8 @@ export function ProviderAdmin() {
       {error && <p className="usage-error">{error}</p>}
       {hapusTarget && (
         <ConfirmDialog
-          title={`Hapus provider "${hapusTarget.name}"?`}
-          description="Modelnya hilang dari daftar dan semua harga model provider ini ikut terhapus."
+          title={t('confirm.deleteProvider', { name: hapusTarget.name })}
+          description={t('confirm.deleteProviderDesc')}
           onConfirm={() => void hapus(hapusTarget)}
           onCancel={() => setHapusTarget(null)}
         />
@@ -195,15 +200,15 @@ export function ProviderAdmin() {
         >
           <form className="usage-dialog" onSubmit={saveEdit} aria-labelledby="edit-provider-title">
             <header className="usage-dialog-head">
-              <h4 id="edit-provider-title">Edit {editTarget.name}</h4>
+              <h4 id="edit-provider-title">{t('prov.editTitle', { name: editTarget.name })}</h4>
             </header>
             <div className="usage-dialog-grid">
               <label>
-                Endpoint
+                {t('prov.thEndpoint')}
                 <input value={editUrl} onChange={(e) => setEditUrl(e.target.value)} />
               </label>
               <label>
-                API key baru (kosongkan = tidak mengubah)
+                {t('prov.newKey')}
                 <PasswordInput
                   value={editKey}
                   onChange={(e) => setEditKey(e.target.value)}
@@ -213,9 +218,9 @@ export function ProviderAdmin() {
             </div>
             <div className="usage-dialog-actions">
               <button type="button" className="confirm-cancel" onClick={() => setEditTarget(null)}>
-                Batal
+                {t('cancel')}
               </button>
-              <button type="submit">Simpan</button>
+              <button type="submit">{t('save')}</button>
             </div>
           </form>
         </div>
