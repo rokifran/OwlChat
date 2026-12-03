@@ -322,12 +322,20 @@ chat.post('/stream', async (c) => {
     .prepare('SELECT memory_enabled, language FROM users WHERE id = ?')
     .get(user.id) as { memory_enabled: number; language: string } | undefined;
   const memOn = (memRow?.memory_enabled ?? 1) === 1;
-  // Petunjuk bahasa (T20) hanya mengisi celah sapaan/pertanyaan awal sesi —
-  // begitu user menulis prompt berkonten, bahasa prompt itu yang menang.
+  // Petunjuk bahasa (T20) hanya mengisi celah sapaan/pertanyaan awal SESI —
+  // pesan pertama saja (history berisi pesan yang sedang dikirim; panjang 1
+  // ⇔ request ini pembuka sesi). Di tengah sesi baris netral: bahasa
+  // percakapan/riwayat yang sudah mapan menang, begitu juga bahasa prompt
+  // berkonten.
+  const isFirstTurn = history.length === 1;
   const langLine =
     (memRow?.language ?? 'id') === 'en'
-      ? "You are OwlChat, a family AI assistant. Answer in the user's language; for opening greetings/questions in this session, use English."
-      : 'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user; sapaan/pertanyaan awal sesi gunakan Bahasa Indonesia.';
+      ? isFirstTurn
+        ? "You are OwlChat, a family AI assistant. Answer in the user's language; for opening greetings/questions in this session, use English."
+        : "You are OwlChat, a family AI assistant. Answer in the user's language."
+      : isFirstTurn
+        ? 'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user; sapaan/pertanyaan awal sesi gunakan Bahasa Indonesia.'
+        : 'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user.';
   try {
     const mcpTools = await listUserTools(user.id);
     const seen = new Set<string>();
