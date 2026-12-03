@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Logo OwlChat: burung hantu dalam gelembung percakapan">
+  <path d="M27 48c-5-11-2-21 7-22 7-1 12 5 14 12 5-4 11-6 16-6s11 2 16 6c2-7 7-13 14-12 9 1 12 11 7 22 7 6 11 14 11 24 0 18-13 30-33 33H40l-20 11 4-20c-7-6-10-14-10-24 0-10 5-18 13-24Z" fill="#F4EFE6" stroke="#2B2A26" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="47" cy="65" r="18" fill="#2B2A26"/>
+  <circle cx="81" cy="65" r="18" fill="#2B2A26"/>
+  <circle cx="47" cy="65" r="11" fill="#F4EFE6"/>
+  <circle cx="81" cy="65" r="11" fill="#F4EFE6"/>
+  <circle cx="49" cy="66" r="5" fill="#2B2A26"/>
+  <circle cx="79" cy="66" r="5" fill="#2B2A26"/>
+  <path d="M64 72c-2 0-8 7-8 10 0 4 4 7 8 7s8-3 8-7c0-3-6-10-8-10Z" fill="#C05A3C"/>
+  <path d="M31 91c5 4 11 6 17 6m49-6c-5 4-11 6-17 6" fill="none" stroke="#C0A88E" stroke-width="4" stroke-linecap="round"/>
+</svg>

@@ -1,5 +1,7 @@
 # OwlChat
 
+<img src="docs/logo.svg" alt="Logo OwlChat: burung hantu dalam gelembung percakapan" width="128" />
+
 Self-hosted AI chat for families. One container, per-user accounts, streaming
 chat with any OpenAI-compatible LLM provider, built-in document/spreadsheet/web
 tools via MCP, and an admin dashboard, all on a small VPS (2 CPU / 2 GB).

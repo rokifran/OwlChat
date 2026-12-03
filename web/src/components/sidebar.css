@@ -85,6 +85,14 @@
   flex: 1;
 }
 
+/* Logo rail (T16): SVG icon, ukuran mengikuti marka brand — lebih besar dari teks. */
+.sidebar-owl {
+  inline-size: 24px;
+  block-size: 24px;
+  display: block;
+  flex-shrink: 0;
+}
+
 .theme-btn {
   background: none;
   border: none;

@@ -20,6 +20,7 @@ maupun AI agent: salin token, muat font, ikuti aturan.
 
 ```css
 /* ===== Brand constants — tema-independent, hanya untuk logo/grafis brand ===== */
+/* Logo final (T16): owlchat-icon.svg / owlchat-logo.svg — 4 warna constants di bawah. */
 :root {
   --brand-charcoal: #2B2A26;
   --brand-cream: #F4EFE6;

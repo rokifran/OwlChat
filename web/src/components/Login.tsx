@@ -22,9 +22,7 @@ export default function Login() {
   return (
     <div className="login-wrap">
       <form className="login-card" onSubmit={onSubmit}>
-        <div className="login-logo" aria-hidden="true">
-          🦉
-        </div>
+        <img className="login-logo" src="/owlchat-logo.svg" alt="" aria-hidden="true" />
         <h1 className="login-title">OwlChat</h1>
         <label className="login-field">
           <span>Username</span>

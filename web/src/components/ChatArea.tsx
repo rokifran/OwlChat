@@ -361,9 +361,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
       >
         {!activeChatId && messages.length === 0 && !stream.streaming && (
           <div className="chat-empty">
-            <div className="chat-empty-logo" aria-hidden="true">
-              🦉
-            </div>
+            <img className="chat-empty-logo" src="/owlchat-icon.svg" alt="" aria-hidden="true" />
             <h2 className="chat-empty-title">Ada yang bisa dibantu?</h2>
             <p className="chat-empty-sub">
               Tanyakan apa saja, atau lampirkan PDF/DOCX/Excel untuk diolah.

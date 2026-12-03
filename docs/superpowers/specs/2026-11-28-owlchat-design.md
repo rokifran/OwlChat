@@ -2,7 +2,8 @@
 
 Tanggal: 2026-11-28
 Status: menunggu persetujuan
-Nama: "owlchat" adalah placeholder. Nama & logo final menyusul; branding TIDAK memblokir pembangunan.
+Nama: "owlchat" adalah nama final. Logo final terpasang — lihat ticket T16
+(`web/public/owlchat-icon.svg` / `owlchat-logo.svg`, warna = brand constants).
 
 ---
 

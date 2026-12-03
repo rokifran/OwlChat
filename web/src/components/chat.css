@@ -130,7 +130,8 @@
 }
 
 .chat-empty-logo {
-  font-size: 56px;
+  inline-size: 56px;
+  block-size: 56px;
   margin-bottom: var(--space-2);
 }
 

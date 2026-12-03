@@ -88,7 +88,7 @@ export default function Sidebar({
   return (
     <aside className={`sidebar${collapsed ? ' sidebar-collapsed' : ''}`}>
       <div className="sidebar-brand">
-        <span className="sidebar-owl" aria-hidden="true">🦉</span>
+        <img className="sidebar-owl" src="/owlchat-icon.svg" alt="" aria-hidden="true" />
         <span className="sidebar-name">OwlChat</span>
         <span className="sidebar-brand-spacer" />
         {onToggleCollapse && (

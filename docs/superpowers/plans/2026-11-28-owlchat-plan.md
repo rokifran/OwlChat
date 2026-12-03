@@ -87,7 +87,7 @@ Aturan umum: setiap fase harus lulus kriteria terima sebelum lanjut. Commit keci
 - [ ] Mode gelap (`data-theme="dark"`, ikuti `prefers-color-scheme`, tersimpan per browser).
 - [ ] Responsive mobile (breakpoint design system 767/900px), target sentuh 44px, focus ring token.
 - [ ] Halaman pengaturan user (ganti password, toggle MCP, lihat kuota).
-- [ ] Placeholder branding (nama OwlChat, logo sementara) di sidebar/login.
+- [x] Branding final terpasang (T16): logo SVG di sidebar/login/chat kosong + favicon; nama OwlChat final.
 
 **Terima:** checklist kontras design system lolos untuk semua teks baru; layar HP nyaman dipakai.
 

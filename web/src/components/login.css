@@ -21,8 +21,10 @@
 }
 
 .login-logo {
-  font-size: var(--fs-3xl);
-  text-align: center;
+  display: block;
+  margin-inline: auto;
+  inline-size: 96px;
+  block-size: auto;
 }
 
 .login-title {
