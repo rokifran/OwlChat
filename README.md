@@ -1,6 +1,8 @@
 # OwlChat
 
-<img src="docs/logo.svg" alt="Logo OwlChat: burung hantu dalam gelembung percakapan" width="128" />
+<p align="center">
+  <img src="docs/logo.svg" alt="Logo OwlChat: burung hantu dalam gelembung percakapan" width="128" />
+</p>
 
 Self-hosted AI chat for families. One container, per-user accounts, streaming
 chat with any OpenAI-compatible LLM provider, built-in document/spreadsheet/web
