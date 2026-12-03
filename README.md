@@ -6,6 +6,14 @@ Self-hosted AI chat for families. One container, per-user accounts, streaming
 chat with any OpenAI-compatible LLM provider, built-in document/spreadsheet/web
 tools via MCP, and an admin dashboard, all on a small VPS (2 CPU / 2 GB).
 
+|                                                          |                                                      |
+| -------------------------------------------------------- | ---------------------------------------------------- |
+| ![Chat OwlChat](docs/screenshots/chat.png)               | ![Popover user](docs/screenshots/user-popover.png)   |
+| ![Pengaturan & pemakaian](docs/screenshots/settings.png) | ![Dashboard admin](docs/screenshots/admin-users.png) |
+
+New here? Start with the [usage guide (ID)](docs/guide.md) — first login,
+connecting a provider, creating family accounts, and everyday chat.
+
 ## Features
 
 - **Multi-user auth**: admin seeds first login; admin creates family accounts.
@@ -24,22 +32,24 @@ tools via MCP, and an admin dashboard, all on a small VPS (2 CPU / 2 GB).
 
 ## Tech stack
 
-| Layer | Tech |
-|---|---|
-| API server | Node.js + [Hono](https://hono.dev) (`@hono/node-server`), SSE streaming |
-| Database | SQLite ([better-sqlite3](https://github.com/WiseLibs/better-sqlite3)), SQL migrations |
-| Frontend | React 18 + Vite + TypeScript, lucide-react, mermaid |
-| AI protocol | [Model Context Protocol](https://modelcontextprotocol.io) (`@modelcontextprotocol/sdk`) |
-| Built-in tools | Python 3.12 MCP stdio server (`mcp`, pypdf/pikepdf, python-docx, openpyxl, httpx) |
-| Deploy | Docker multi-stage (Node 22 + Python 3.12 side-by-side), Cloudflare Tunnel |
+| Layer          | Tech                                                                                    |
+| -------------- | --------------------------------------------------------------------------------------- |
+| API server     | Node.js + [Hono](https://hono.dev) (`@hono/node-server`), SSE streaming                 |
+| Database       | SQLite ([better-sqlite3](https://github.com/WiseLibs/better-sqlite3)), SQL migrations   |
+| Frontend       | React 18 + Vite + TypeScript, lucide-react, mermaid                                     |
+| AI protocol    | [Model Context Protocol](https://modelcontextprotocol.io) (`@modelcontextprotocol/sdk`) |
+| Built-in tools | Python 3.12 MCP stdio server (`mcp`, pypdf/pikepdf, python-docx, openpyxl, httpx)       |
+| Deploy         | Docker multi-stage (Node 22 + Python 3.12 side-by-side), Cloudflare Tunnel              |
 
 ## Minimum requirements
 
 **Development:**
+
 - Node.js ≥ 22, pnpm (via `corepack`), Python ≥ 3.12 (`PYTHON_BIN` on PATH) for the built-in tool server
 - ~1 GB disk, 512 MB RAM
 
 **Production (Docker):**
+
 - Any host with Docker (image bundles Node 22 and Python 3.12, nothing else needed)
 - 2 CPU / 2 GB RAM VPS (add a 2 GB swap on small instances)
 - Ports: container `3000`, published on `127.0.0.1:3100` (tunnel/reverse-proxy target)
@@ -59,20 +69,23 @@ Open `http://localhost:3000`, log in with `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
 > The frontend is served from `dist/` (Vite build). `pnpm dev` rebuilds it in
 > watch mode; run `pnpm build:web` once if `dist/` doesn't exist yet.
 
+Step-by-step walkthrough of the app itself (provider setup, family accounts,
+tools, skills, quotas) is in [docs/guide.md](docs/guide.md).
+
 ## Usage
 
 ### Commands
 
-| Command | Purpose |
-|---|---|
-| `pnpm dev` | Dev mode: API (tsx watch) + web build watch, concurrent |
-| `pnpm dev:api` | API only (tsx watch) |
-| `pnpm build` | Typecheck + web build + server compile (`dist/`, `dist-server/`) |
-| `pnpm start` | Run compiled server (`node dist-server/index.js`) |
-| `pnpm typecheck` | Both TS configs, no emit |
-| `pnpm lint` | ESLint on `src` and `web/src` |
-| `pnpm format` | Prettier |
-| `pnpm test` | Unit tests (`node --test`) |
+| Command          | Purpose                                                          |
+| ---------------- | ---------------------------------------------------------------- |
+| `pnpm dev`       | Dev mode: API (tsx watch) + web build watch, concurrent          |
+| `pnpm dev:api`   | API only (tsx watch)                                             |
+| `pnpm build`     | Typecheck + web build + server compile (`dist/`, `dist-server/`) |
+| `pnpm start`     | Run compiled server (`node dist-server/index.js`)                |
+| `pnpm typecheck` | Both TS configs, no emit                                         |
+| `pnpm lint`      | ESLint on `src` and `web/src`                                    |
+| `pnpm format`    | Prettier                                                         |
+| `pnpm test`      | Unit tests (`node --test`)                                       |
 
 ### Pre-push QA
 
@@ -105,18 +118,18 @@ docker compose up -d --build        # serves 127.0.0.1:3100
 
 ## Configuration (environment variables)
 
-| Var | Required | Default | Description |
-|---|---|---|---|
-| `AUTH_SECRET` | yes | — | HMAC key for login tokens (long random string) |
-| `ADMIN_PASSWORD` | yes | — | First admin password (seeded on first start only) |
-| `ROUTER_API_KEY` | yes (Docker) | — | Default LLM provider API key |
-| `ADMIN_USERNAME` | — | `admin` | First admin username |
-| `PORT` | — | `3000` | Server port |
-| `DATA_DIR` | — | `./data` | SQLite DB, uploads, user-data (volume this folder) |
-| `ROUTER_BASE_URL` | — | empty | Default provider base URL (OpenAI-compatible); if empty, all providers managed in Admin Dashboard |
-| `DEFAULT_MODEL` | — | `kerja-utama` | Default chat model |
-| `SEARXNG_URL` | — | empty | Web search fallback; primary config lives in Admin Dashboard (stored in DB, encrypted) |
-| `PYTHON_BIN` | — | `python3` | Python used to spawn the built-in MCP tool server |
+| Var               | Required     | Default       | Description                                                                                       |
+| ----------------- | ------------ | ------------- | ------------------------------------------------------------------------------------------------- |
+| `AUTH_SECRET`     | yes          | —             | HMAC key for login tokens (long random string)                                                    |
+| `ADMIN_PASSWORD`  | yes          | —             | First admin password (seeded on first start only)                                                 |
+| `ROUTER_API_KEY`  | yes (Docker) | —             | Default LLM provider API key                                                                      |
+| `ADMIN_USERNAME`  | —            | `admin`       | First admin username                                                                              |
+| `PORT`            | —            | `3000`        | Server port                                                                                       |
+| `DATA_DIR`        | —            | `./data`      | SQLite DB, uploads, user-data (volume this folder)                                                |
+| `ROUTER_BASE_URL` | —            | empty         | Default provider base URL (OpenAI-compatible); if empty, all providers managed in Admin Dashboard |
+| `DEFAULT_MODEL`   | —            | `kerja-utama` | Default chat model                                                                                |
+| `SEARXNG_URL`     | —            | empty         | Web search fallback; primary config lives in Admin Dashboard (stored in DB, encrypted)            |
+| `PYTHON_BIN`      | —            | `python3`     | Python used to spawn the built-in MCP tool server                                                 |
 
 ## Project structure
 
@@ -136,6 +149,7 @@ docs/           Design system + historical design docs
 
 ## Notes
 
+- Day-to-day usage (chat, attachments, tools, skills, quotas): [docs/guide.md](docs/guide.md).
 - File paths are resolved server-side by user session; the Python MCP server only
   receives validated file IDs, never LLM-supplied paths.
 - Provider keys and search engine keys are encrypted at rest (`secretbox`).
