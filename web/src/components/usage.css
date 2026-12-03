@@ -150,12 +150,7 @@
   color: var(--text-secondary);
 }
 
-.usage-switch input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
+/* Switch input di-restyle di blok T18 (bawah file) — rule 18px lama dihapus. */
 
 /* ==== Kredensial MCP per user ====
 
@@ -1066,6 +1061,9 @@
   background: var(--bg-tertiary);
   cursor: pointer;
   transition: background var(--dur-fast) var(--ease-standard);
+  /* Menimpa min-height: 44px rule global mobile (spesifisitas lebih tinggi) —
+     track tetap 24px; area sentuh 44px disediakan label di sekelilingnya. */
+  min-height: 24px;
 }
 
 .usage-switch input::before {
@@ -1094,6 +1092,13 @@
 .usage-switch input:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* Area sentuh switch 44px di mobile — label (bukan track) yang melebar. */
+@media (max-width: 767px) {
+  .usage-switch {
+    min-height: var(--touch-target);
+  }
 }
 
 /* Meter pemakaian (T18): track --bg-tertiary, fill --accent/warning/danger. */

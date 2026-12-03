@@ -129,7 +129,8 @@
     scroll-snap-align: start;
   }
 
-  /* Heading grup sembunyi di mobile; pemisah admin jadi garis vertikal. */
+  /* Heading grup sembunyi di mobile; pemisah admin jadi garis vertikal.
+     font-size: 0 — teks "Admin" tetap di DOM tapi tak render (span 1px). */
   .usage-nav-group {
     display: none;
   }
@@ -139,8 +140,10 @@
     inline-size: 1px;
     block-size: 24px;
     flex-shrink: 0;
+    font-size: 0;
+    overflow: hidden;
     background: var(--border-input);
-    margin-inline: var(--space-1);
+    margin-inline: var(--space-2);
     padding: 0;
   }
 
