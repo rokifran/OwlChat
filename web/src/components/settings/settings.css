@@ -62,6 +62,11 @@
   font-weight: var(--fw-semibold);
 }
 
+/* Baris chip — display: contents di desktop (anak langsung ke nav kolom). */
+.settings-nav-row {
+  display: contents;
+}
+
 .settings-content {
   flex: 1;
   min-width: 0;
@@ -81,15 +86,35 @@
     flex-direction: column;
   }
 
+  /* Nav mobile (T18 tindak lanjut): satu baris scroll horizontal — hemat
+     ruang vertikal. Grup heading disembunyikan; pemisah admin jadi garis.
+     Cue tepi: gradien cover (local = ikut digulir) + fade (scroll = tetap)
+     dari token, tanpa hex mentah. */
   .settings-nav {
     inline-size: auto;
-    flex-direction: row;
-    flex-wrap: wrap;
     border-right: none;
     border-bottom: 1px solid var(--border-color);
-    padding: var(--space-2) var(--space-3);
-    overflow-y: auto;
-    max-block-size: none;
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .settings-nav-row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    background:
+      linear-gradient(90deg, var(--bg-primary) 40%, transparent) left center / 20px 100% no-repeat local,
+      linear-gradient(270deg, var(--bg-primary) 40%, transparent) right center / 20px 100% no-repeat local,
+      linear-gradient(90deg, var(--scrollbar-thumb), transparent) left center / 8px 100% no-repeat scroll,
+      linear-gradient(270deg, var(--scrollbar-thumb), transparent) right center / 8px 100% no-repeat scroll;
+  }
+
+  .settings-nav-row::-webkit-scrollbar {
+    display: none;
   }
 
   .settings-back {
@@ -100,6 +125,23 @@
   .settings-nav-btn {
     height: var(--touch-target);
     padding-inline: var(--space-3);
+    flex-shrink: 0;
+    scroll-snap-align: start;
+  }
+
+  /* Heading grup sembunyi di mobile; pemisah admin jadi garis vertikal. */
+  .usage-nav-group {
+    display: none;
+  }
+
+  .usage-nav-group--admin {
+    display: inline-block;
+    inline-size: 1px;
+    block-size: 24px;
+    flex-shrink: 0;
+    background: var(--border-input);
+    margin-inline: var(--space-1);
+    padding: 0;
   }
 
   .settings-content {

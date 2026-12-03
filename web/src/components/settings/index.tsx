@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   Brain,
@@ -86,6 +87,12 @@ export default function SettingsHub({
   const { user } = useAuth();
   const sections = SECTIONS.filter((s) => !s.adminOnly || user?.isAdmin);
   const current = sections.find((s) => s.key === section) ?? sections[0]!;
+  // Mobile: nav satu baris scroll — chip aktif selalu digeser ke tengah.
+  const navRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    navRef.current?.querySelector('.active')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [current.key]);
 
   // Render nav per kelompok: user sections dulu, admin setelah label Admin.
   const nav: React.ReactNode[] = [];
@@ -93,7 +100,7 @@ export default function SettingsHub({
   for (const s of sections) {
     if (s.adminOnly && !lastAdmin) {
       nav.push(
-        <span key="grp-admin" className="usage-nav-group" aria-hidden="true">
+        <span key="grp-admin" className="usage-nav-group usage-nav-group--admin" aria-hidden="true">
           {GROUP_ADMIN}
         </span>
       );
@@ -114,14 +121,17 @@ export default function SettingsHub({
 
   return (
     <div className="settings">
-      <nav className="settings-nav" aria-label="Bagian pengaturan">
+      <nav className="settings-nav" aria-label="Bagian pengaturan" ref={navRef}>
         <button className="settings-back" onClick={onBack}>
           ← Kembali ke chat
         </button>
-        <span className="usage-nav-group" aria-hidden="true">
-          {GROUP_USER}
-        </span>
-        {nav}
+        {/* Baris chip — di mobile jadi scroll horizontal sendiri. */}
+        <div className="settings-nav-row">
+          <span className="usage-nav-group" aria-hidden="true">
+            {GROUP_USER}
+          </span>
+          {nav}
+        </div>
       </nav>
       <div className="settings-content">{current.render()}</div>
     </div>
