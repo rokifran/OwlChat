@@ -132,6 +132,7 @@ docker compose up -d --build        # serves 127.0.0.1:3100
 | `DEFAULT_MODEL`   | —            | `kerja-utama` | Default chat model                                                                                |
 | `SEARXNG_URL`     | —            | empty         | Web search fallback; primary config lives in Admin Dashboard (stored in DB, encrypted)            |
 | `PYTHON_BIN`      | —            | `python3`     | Python used to spawn the built-in MCP tool server                                                 |
+| `TOOL_MAX_PARALLEL` | —            | `2`           | Max parallel heavy tool calls (modifikasi_dokumen, jalankan_kode); each slot peaks ~80-110 MB; applies on restart; 1 = serial |
 
 ## Project structure
 

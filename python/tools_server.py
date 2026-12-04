@@ -29,6 +29,11 @@ from tools.web_read import READ_TOOL, handle_read
 
 MAX_OUTPUT = 60_000  # karakter yang dikembalikan ke LLM
 
+# Tool berat (CPU/RAM tinggi) dibatasi semaphore; sisanya paralel penuh via executor.
+HEAVY = {"modifikasi_dokumen", "jalankan_kode"}
+TOOL_MAX_PARALLEL = max(1, int(os.environ.get("TOOL_MAX_PARALLEL", "2")))
+_heavy = asyncio.Semaphore(TOOL_MAX_PARALLEL)  # dibaca sekali saat import — berlaku saat server spawn
+
 app = Server("owlchat-tools")
 
 TOOLS: list[Tool] = [DOCS_TOOL, MD_TOOL, XLSX_TOOL, SEARCH_TOOL, DIAGRAM_TOOL, SVG_TOOL, READ_TOOL, SKILL_READ_TOOL, CODE_TOOL, MEMORY_TOOL, RECALL_TOOL]
@@ -80,7 +85,13 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
     if handler is None:
         return [TextContent(type="text", text=f"Tool tidak dikenal: {name}")]
     try:
-        result = handler(_normalize_paths(dict(arguments)))
+        args = _normalize_paths(dict(arguments))
+        loop = asyncio.get_running_loop()
+        if name in HEAVY:
+            async with _heavy:  # FIFO bawaan asyncio — waiter berurutan
+                result = await loop.run_in_executor(None, handler, args)
+        else:
+            result = await loop.run_in_executor(None, handler, args)
     except Exception as exc:  # noqa: BLE001 — balas error, jangan crash server
         return [TextContent(type="text", text=f"ERROR: {exc}")]
     if isinstance(result, str):

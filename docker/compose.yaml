@@ -19,3 +19,4 @@ services:
       - ROUTER_API_KEY=${ROUTER_API_KEY:?wajib diisi di .env}
       - DEFAULT_MODEL=${DEFAULT_MODEL:-kerja-utama}
       - SEARXNG_URL=${SEARXNG_URL:-https://search.example.com}
+      - TOOL_MAX_PARALLEL=${TOOL_MAX_PARALLEL:-2}
