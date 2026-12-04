@@ -28,13 +28,22 @@ export interface ToolStep {
   args?: string;
 }
 
-interface StreamState {
+export interface StreamState {
   streaming: boolean;
   streamContent: string;
   streamModel: string | null;
   thinking: string;
   steps: ToolStep[];
 }
+
+// Entry kosong — dipakai ChatArea untuk derived stream chat aktif (T21).
+export const EMPTY_STREAM: StreamState = {
+  streaming: false,
+  streamContent: '',
+  streamModel: null,
+  thinking: '',
+  steps: [],
+};
 
 export type Effort = 'low' | 'medium' | 'high';
 // Label effort diterjemahkan via i18n keys eff.* (EffortSelect) — T20.
@@ -48,7 +57,7 @@ interface ChatState {
   chats: ChatSummary[];
   activeChatId: number | null;
   messages: ChatMessage[];
-  stream: StreamState;
+  streams: Record<number, StreamState>;
   defaultModel: string;
   models: string[];
   favorites: string[];
@@ -80,7 +89,7 @@ interface ChatState {
   deleteChat: (id: number) => Promise<void>;
   send: (content: string) => Promise<void>;
   /** Hentikan stream berjalan — konten parsial disimpan sebagai jawaban. */
-  stopStream: () => void;
+  stopStream: (chatId?: number) => void;
 }
 
 const ChatContext = createContext<ChatState | null>(null);
@@ -91,15 +100,26 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [activeChatId, setActiveChatId] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [stream, setStream] = useState<StreamState>({
-    streaming: false,
-    streamContent: '',
-    streamModel: null,
-    thinking: '',
-    steps: [],
-  });
-  // Controller stream aktif — di-abort oleh stopStream().
-  const abortRef = useRef<AbortController | null>(null);
+  // Stream keyed per chatId — chat berbeda bisa menjawab paralel (T21).
+  const [streams, setStreams] = useState<Record<number, StreamState>>({});
+  // Sumber kebenaran gate (sinkron) — state di atas hanya untuk render.
+  const streamsRef = useRef<Record<number, StreamState>>({});
+  // Controller abort per chat — di-abort oleh stopStream(chatId).
+  const abortMap = useRef(new Map<number, AbortController>());
+  // Chat aktif dibaca di async stream loop (closure send stale) — ref fresh.
+  const activeChatIdRef = useRef<number | null>(null);
+  const setActiveChatIdSync = (id: number | null) => {
+    activeChatIdRef.current = id;
+    setActiveChatId(id);
+  };
+  // Logout/switch user: hentikan semua stream, kosongkan state keyed.
+  useEffect(() => {
+    if (user) return;
+    for (const ac of abortMap.current.values()) ac.abort();
+    abortMap.current.clear();
+    streamsRef.current = {};
+    setStreams({});
+  }, [user]);
   const [defaultModel] = useState(
     () => localStorage.getItem('owlchat_model') ?? ''
   );
@@ -255,7 +275,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const openChat = useCallback(
     async (id: number) => {
-      setActiveChatId(id);
+      setActiveChatIdSync(id);
       setPendingLink(null);
       setPendingPins([]);
       void loadChatSkills(id);
@@ -269,7 +289,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   );
 
   const newChat = useCallback(() => {
-    setActiveChatId(null);
+    setActiveChatIdSync(null);
     setMessages([]);
     setPendingLink(null);
     setPinnedSkills([]);
@@ -278,6 +298,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const deleteChat = useCallback(
     async (id: number) => {
+      // Stream berjalan di chat ini? Hentikan dulu — cegah orphan menulis
+      // ke chat yang sudah dihapus (T21).
+      abortMap.current.get(id)?.abort();
       await fetch(`/api/chats/${id}`, { method: 'DELETE' });
       if (activeChatId === id) newChat();
       void refreshChats();
@@ -287,7 +310,6 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const send = useCallback(
     async (content: string) => {
-      if (stream.streaming) return;
       let chatId = activeChatId;
       if (!chatId) {
         const r = await fetch('/api/chats', {
@@ -298,7 +320,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         if (!r.ok) return;
         const data = (await r.json()) as { chat: ChatSummary };
         chatId = data.chat.id;
-        setActiveChatId(chatId);
+        setActiveChatIdSync(chatId);
         // Tulis pin skill yang ditunda (dipilih sebelum chat ada).
         for (const s of pendingPins) {
           await fetch(`/api/chats/${chatId}/skills`, {
@@ -313,6 +335,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         }
         void refreshChats();
       }
+      // Gate: satu stream per chat — chat lain tetap paralel (T21).
+      if (streamsRef.current[chatId]?.streaming) return;
       const localUser: ChatMessage = {
         id: -Date.now(),
         role: 'user',
@@ -324,12 +348,28 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         createdAt: new Date().toISOString(),
       };
       setMessages((m) => [...m, localUser]);
-      setStream({ streaming: true, streamContent: '', streamModel: null, thinking: '', steps: [] });
+      streamsRef.current[chatId] = {
+        streaming: true,
+        streamContent: '',
+        streamModel: null,
+        thinking: '',
+        steps: [],
+      };
+      setStreams((prev) => ({ ...prev, [chatId]: streamsRef.current[chatId]! }));
 
       const ac = new AbortController();
-      abortRef.current = ac;
+      abortMap.current.set(chatId, ac);
       // `full` di luar try — stopStream() membaca parsialnya di catch.
       let full = '';
+      // Chat aktif dibaca via ref — closure activeChatId stale di loop async.
+      const isActive = () => activeChatIdRef.current === chatId;
+      // Update entry chat ini; entry sudah terhapus (stop/delete) → jangan bangkitkan.
+      const patch = (p: Partial<StreamState>) => {
+        const cur = streamsRef.current[chatId];
+        if (!cur) return;
+        streamsRef.current[chatId] = { ...cur, ...p };
+        setStreams((prev) => (prev[chatId] ? { ...prev, [chatId]: streamsRef.current[chatId]! } : prev));
+      };
 
       try {
         const r = await fetch('/api/chat/stream', {
@@ -352,17 +392,21 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           if (r.status === 402) {
             setQuotaBlocked(err.detail ?? err.error ?? t('err.quota'));
           }
-          setMessages((m) => [
-            ...m,
-            {
-              id: -Date.now() - 1,
-              role: 'assistant',
-              content: `⚠️ ${[err.error, err.detail].filter(Boolean).join(': ')}`,
-              model: null,
-              usage: null,
-              createdAt: new Date().toISOString(),
-            },
-          ]);
+          // Banner pesan error hanya untuk chat aktif; chat background cukup
+          // tersimpan error server-side, tidak mengganggu chat lain.
+          if (isActive()) {
+            setMessages((m) => [
+              ...m,
+              {
+                id: -Date.now() - 1,
+                role: 'assistant',
+                content: `⚠️ ${[err.error, err.detail].filter(Boolean).join(': ')}`,
+                model: null,
+                usage: null,
+                createdAt: new Date().toISOString(),
+              },
+            ]);
+          }
           return;
         }
         const warnHeader = r.headers.get('X-Quota-Warning');
@@ -395,17 +439,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             const data = JSON.parse(dataLine) as Record<string, unknown>;
             if (event === 'delta') {
               full += data.content as string;
-              setStream((s) => ({ ...s, streaming: true, streamContent: full, streamModel: finalModel }));
+              patch({ streamContent: full, streamModel: finalModel });
             } else if (event === 'replace') {
               // Server memotong pengulangan degeneratif — ganti seluruh teks.
               full = data.content as string;
-              setStream((s) => ({ ...s, streaming: true, streamContent: full, streamModel: finalModel }));
+              patch({ streamContent: full, streamModel: finalModel });
             } else if (event === 'thinking') {
               thinkBuf += data.text as string;
-              setStream((s) => ({ ...s, thinking: thinkBuf }));
+              patch({ thinking: thinkBuf });
             } else if (event === 'tool') {
               stepBuf.push({ tool: data.tool as string, args: (data.args as string) ?? '' });
-              setStream((s) => ({ ...s, steps: [...stepBuf] }));
+              patch({ steps: [...stepBuf] });
             } else if (event === 'done') {
               finalModel = (data.model as string) ?? finalModel;
               usage = (data.usage as ChatMessage['usage']) ?? null;
@@ -424,69 +468,69 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           // proxy timeout) — jangan tinggalkan bubble kosong yang tak terlihat.
           full = '⚠️ Stream berakhir tanpa jawaban — kirim "lanjutkan" untuk menyambung.';
         }
-        setMessages((m) => [
-          ...m,
-          {
-            id: Date.now(),
-            role: 'assistant',
-            content: full,
-            model: finalModel,
-            usage,
-            toolCalls: doneTrace,
-            thinking: doneThinking,
-            files: doneFiles,
-            createdAt: new Date().toISOString(),
-          },
-        ]);
-        if (messages.length === 0) void refreshChats();
-        else void refreshChats();
+        const finalMsg: ChatMessage = {
+          id: Date.now(),
+          role: 'assistant',
+          content: full,
+          model: finalModel,
+          usage,
+          toolCalls: doneTrace,
+          thinking: doneThinking,
+          files: doneFiles,
+          createdAt: new Date().toISOString(),
+        };
+        // Bila user sudah pindah chat: cukup refresh list — pesan sudah
+        // tersimpan server-side (chat.ts:751), riwayat muncul saat chat dibuka.
+        if (isActive()) setMessages((m) => [...m, finalMsg]);
+        void refreshChats();
         // Buka pratinjau otomatis kalau tool menghasilkan file.
-        if (doneFiles.length > 0) setPreviewFile(doneFiles[0]!);
+        if (doneFiles.length > 0 && isActive()) setPreviewFile(doneFiles[0]!);
       } catch {
         // Stop oleh user: simpan jawaban parsial sebagai pesan biasa, bukan error.
         if (ac.signal.aborted) {
-          setMessages((m) =>
-            full.trim()
-              ? [
-                  ...m,
-                  {
-                    id: Date.now(),
-                    role: 'assistant' as const,
-                    content: `${full}\n\n_(dihentikan)_`,
-                    model: null,
-                    usage: null,
-                    createdAt: new Date().toISOString(),
-                  },
-                ]
-              : m
-          );
+          if (isActive() && full.trim()) {
+            setMessages((m) => [
+              ...m,
+              {
+                id: Date.now(),
+                role: 'assistant' as const,
+                content: `${full}\n\n_(dihentikan)_`,
+                model: null,
+                usage: null,
+                createdAt: new Date().toISOString(),
+              },
+            ]);
+          }
           return;
         }
         // fetch/reader lempar (jaringan putus di sisi klien) — tanpa catch,
         // send() gagal senyap dan user tidak tahu harus menyambung.
-        setMessages((m) => [
-          ...m,
-          {
-            id: -Date.now() - 2,
-            role: 'assistant',
-            content:
-              '⚠️ Sambungan ke server terputus — pekerjaan sebagian tersimpan, kirim "lanjutkan" untuk menyambung.',
-            model: null,
-            usage: null,
-            createdAt: new Date().toISOString(),
-          },
-        ]);
+        if (isActive()) {
+          setMessages((m) => [
+            ...m,
+            {
+              id: -Date.now() - 2,
+              role: 'assistant',
+              content:
+                '⚠️ Sambungan ke server terputus — pekerjaan sebagian tersimpan, kirim "lanjutkan" untuk menyambung.',
+              model: null,
+              usage: null,
+              createdAt: new Date().toISOString(),
+            },
+          ]);
+        }
       } finally {
-        setStream({
-          streaming: false,
-          streamContent: '',
-          streamModel: null,
-          thinking: '',
-          steps: [],
+        delete streamsRef.current[chatId];
+        abortMap.current.delete(chatId);
+        setStreams((prev) => {
+          if (!prev[chatId]) return prev;
+          const next = { ...prev };
+          delete next[chatId];
+          return next;
         });
       }
     },
-    [activeChatId, model, effort, pendingFiles, pendingLink, pendingPins, refreshChats, stream.streaming]
+    [activeChatId, model, effort, pendingFiles, pendingLink, pendingPins, refreshChats]
   );
 
   return (
@@ -495,8 +539,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         chats,
         activeChatId,
         messages,
-        stream,
-        stopStream: () => abortRef.current?.abort(),
+        streams,
+        stopStream: (chatId?: number) => {
+          const id = chatId ?? activeChatIdRef.current;
+          if (id != null) abortMap.current.get(id)?.abort();
+        },
         defaultModel,
         models,
         favorites,

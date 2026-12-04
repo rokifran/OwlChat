@@ -292,6 +292,16 @@
   background: var(--sidebar-active-pill);
 }
 
+/* Dot streaming per chat (T21) — status juga dibawa title/aria-label tombol. */
+.sidebar-live-dot {
+  width: 8px;
+  height: 8px;
+  margin-left: var(--space-1);
+  border-radius: 50%;
+  background: var(--success);
+  flex-shrink: 0;
+}
+
 /* Penanda aktif non-warna (v2): teks lebih tebal + aria-current di TSX. */
 .sidebar-item-btn[aria-current] {
   font-weight: var(--fw-semibold);

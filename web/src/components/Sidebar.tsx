@@ -36,7 +36,7 @@ export default function Sidebar({
 }) {
   const { user, logout } = useAuth();
   const { t } = useLang();
-  const { chats, activeChatId, openChat, newChat, deleteChat } = useChat();
+  const { chats, activeChatId, openChat, newChat, deleteChat, streams } = useChat();
   const [userPop, setUserPop] = useState(false);
   const [logoutConfirm, setLogoutConfirm] = useState(false);
   // Konfirmasi hapus chat — ConfirmDialog (pengganti window.confirm native).
@@ -126,13 +126,17 @@ export default function Sidebar({
             {GROUPS.filter((g) => grouped.has(g)).map((g) => (
               <div key={g} className="sidebar-group">
                 <p className="sidebar-group-label">{t(g)}</p>
-                {grouped.get(g)!.map((c) => (
+                {grouped.get(g)!.map((c) => {
+                  const live = !!streams[c.id]?.streaming;
+                  return (
                   <div key={c.id} className={`sidebar-item${c.id === activeChatId ? ' active' : ''}`}>
+                    {live && <span className="sidebar-live-dot" aria-hidden="true" />}
                     <button
                       className="sidebar-item-btn"
                       onClick={() => void openChat(c.id)}
                       aria-current={c.id === activeChatId ? 'page' : undefined}
-                      title={c.title}
+                      title={live ? t('sb.streaming', { name: c.title }) : c.title}
+                      aria-label={live ? t('sb.streaming', { name: c.title }) : undefined}
                     >
                       {c.title}
                     </button>
@@ -145,7 +149,8 @@ export default function Sidebar({
                       ×
                     </button>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             ))}
             {chats.length === 0 && <p className="sidebar-empty">{t('sb.empty')}</p>}

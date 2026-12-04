@@ -21,7 +21,7 @@ import {
   Check,
   ChevronDown,
 } from 'lucide-react';
-import { useChat } from '../contexts/ChatContext';
+import { useChat, EMPTY_STREAM } from '../contexts/ChatContext';
 import { useLang } from '../contexts/LanguageContext';
 import ModelSelect from './ModelSelect';
 import EffortSelect from './EffortSelect';
@@ -163,7 +163,7 @@ function ThoughtSteps({
 export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
   const {
     messages,
-    stream,
+    streams,
     send,
     stopStream,
     activeChatId,
@@ -177,6 +177,9 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     dismissUploadError,
     setPreviewFile,
   } = useChat();
+  // Stream chat aktif — chat lain tetap streaming di background tanpa bocor
+  // ke render chat ini (T21). EMPTY_STREAM stabil → effect deps aman.
+  const stream = (activeChatId != null ? streams[activeChatId] : undefined) ?? EMPTY_STREAM;
   const { t } = useLang();
   const [input, setInput] = useState('');
   // Dropzone overlay: true saat file sedang diseret di atas area chat.
@@ -280,10 +283,25 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
   }
 
+  // Gate kirim saat chat ini masih streaming — feedback terlihat, bukan senyap (T21).
+  const [sendBlocked, setSendBlocked] = useState(false);
+  useEffect(() => {
+    if (!stream.streaming) setSendBlocked(false);
+  }, [stream.streaming]);
+  // Hint milik chat ini saja — pindah chat, hint reset.
+  useEffect(() => setSendBlocked(false), [activeChatId]);
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const content = input.trim();
-    if (!content || stream.streaming) return;
+    if (!content) return;
+    if (stream.streaming) {
+      // Feedback, bukan senyap. Input TIDAK di-clear — user bisa kirim ulang
+      // setelah selesai atau edit dulu.
+      setSendBlocked(true);
+      return;
+    }
+    setSendBlocked(false);
     setInput('');
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
     await send(content);
@@ -736,7 +754,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
             <button
               type="button"
               className="chat-send chat-send-stop"
-              onClick={stopStream}
+              onClick={() => stopStream()}
               aria-label={t('chat.stop')}
               title={t('chat.stop')}
             >
@@ -754,6 +772,9 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
           )}
         </div>
         <p className="chat-hint">{t('chat.hint')}</p>
+        {sendBlocked && stream.streaming && (
+          <p className="chat-gate-hint" role="status">{t('chat.waitStream')}</p>
+        )}
       </form>
     </main>
   );
