@@ -68,7 +68,7 @@ export async function callMcpTool(
   args: Record<string, unknown>
 ): Promise<string> {
   const c = await getMcpClient();
-  const res = await c.callTool({ name, arguments: args });
+  const res = await c.callTool({ name, arguments: args }, undefined, { timeout: 300_000 }); // 300 s: jalankan_kode 120 s, LibreOffice 180 s, plus antrean semaphore
   const parts = (res.content as { type: string; text?: string }[] | undefined) ?? [];
   return parts
     .filter((p) => p.type === 'text' && p.text !== undefined)
