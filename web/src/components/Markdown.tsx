@@ -9,8 +9,10 @@ export function inline(text: string, keyBase: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   // Kelompok terakhir menangkap URL mentah (tidak dalam [label](url) /
   // backtick) agar semua link di jawaban bisa diklik.
+  // Bold: isi boleh memuat `\*` (asterisk ter-escape, mis. "A\*") — parser
+  // baris ini tidak tahu escape, jadi unescape saat render.
   const re =
-    /(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(`[^`]+`)|(\[[^\]]+\]\((https?:\/\/[^)\s]+)\))|(https?:\/\/[^\s<>[\]]+)/g;
+    /(\*\*(?:[^*]|\*(?!\*))+\*\*)|(\*[^*\s][^*]*\*)|(`[^`]+`)|(\[[^\]]+\]\((https?:\/\/[^)\s]+)\))|(https?:\/\/[^\s<>[\]]+)/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let i = 0;
@@ -32,7 +34,7 @@ export function inline(text: string, keyBase: string): ReactNode[] {
     if (m.index > last) nodes.push(text.slice(last, m.index));
     const tok = m[0];
     const key = `${keyBase}-${i++}`;
-    if (tok.startsWith('**')) nodes.push(<strong key={key}>{tok.slice(2, -2)}</strong>);
+    if (tok.startsWith('**')) nodes.push(<strong key={key}>{tok.slice(2, -2).replace(/\\\*/g, '*')}</strong>);
     else if (tok.startsWith('`')) nodes.push(<code key={key} className="md-code">{tok.slice(1, -1)}</code>);
     else if (tok.startsWith('[')) {
       const label = tok.slice(1, tok.indexOf(']'));
