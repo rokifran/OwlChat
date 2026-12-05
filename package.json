@@ -1,6 +1,6 @@
 {
   "name": "owlchat",
-  "version": "1.13.0",
+  "version": "1.13.1",
   "private": true,
   "type": "module",
   "description": "Self-hosted AI chat for families — per-user accounts, streaming chat with any OpenAI-compatible provider, built-in MCP tools, admin dashboard.",
