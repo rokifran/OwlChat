@@ -214,6 +214,11 @@
   padding-left: var(--space-1);
 }
 
+/* Baris live streaming — teks polos + caret (T23). */
+.msg-live-line {
+  margin: 0 0 var(--space-3);
+}
+
 /* Markdown ala ChatGPT: paragraf, list, heading, code */
 .md p {
   margin: 0 0 var(--space-3);
