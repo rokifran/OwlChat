@@ -117,6 +117,15 @@ function MessageContent({
   return <Markdown text={withLinks} />;
 }
 
+// Pecah stream: semua sebelum newline terakhir sudah stabil (render markdown),
+// sisanya baris live polos + caret.
+function splitStreaming(text: string): { done: string; live: string } {
+  const cut = text.lastIndexOf('\n');
+  return cut === -1
+    ? { done: '', live: text }
+    : { done: text.slice(0, cut + 1), live: text.slice(cut + 1) };
+}
+
 // Panel "apa yang dilakukan/dipikirkan model" — collapse default, klik untuk
 // expand. Dipakai di pesan tersimpan maupun saat streaming (live=true).
 function ThoughtSteps({
@@ -485,12 +494,19 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
             {(stream.steps.length > 0 || stream.thinking || !stream.streamContent) && (
               <ThoughtSteps steps={stream.steps} thinking={stream.thinking} live />
             )}
-            {stream.streamContent && (
-              <div className="msg-assistant-text md">
-                {stream.streamContent}
-                <span className="msg-caret" aria-hidden="true" />
-              </div>
-            )}
+            {stream.streamContent && (() => {
+              const raw = stream.streamContent.replace(/\[\[file:[^\]]+\]\]/g, '');
+              const { done, live } = splitStreaming(raw);
+              return (
+                <div className="msg-assistant-text md">
+                  {done && <Markdown text={done} streaming />}
+                  <div className="msg-live-line">
+                    {live}
+                    <span className="msg-caret" aria-hidden="true" />
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>

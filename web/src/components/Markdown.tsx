@@ -60,7 +60,7 @@ export function inline(text: string, keyBase: string): ReactNode[] {
   return nodes;
 }
 
-export default function Markdown({ text }: { text: string }) {
+export default function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
   const lines = text.split('\n');
   const blocks: ReactNode[] = [];
   let list: ReactNode[] = [];
@@ -162,7 +162,7 @@ export default function Markdown({ text }: { text: string }) {
       } else {
         const lang = codeLang;
         const body = (code as string[]).join('\n');
-        if (lang === 'mermaid') {
+        if (lang === 'mermaid' && body.trim()) {
           // Diagram dirender langsung (mermaid.js), bukan sebagai kode.
           blocks.push(<MermaidDiagram key={key} code={body} />);
         } else {
@@ -241,7 +241,7 @@ export default function Markdown({ text }: { text: string }) {
   flushAll('end');
   if (code !== null && code.length) {
     const codeLines = code as string[];
-    if (codeLang === 'mermaid') {
+    if (codeLang === 'mermaid' && !streaming) {
       blocks.push(<MermaidDiagram key="end-code" code={codeLines.join('\n')} />);
     } else {
       blocks.push(<CodeBlock key="end-code" code={codeLines.join('\n')} lang={codeLang} />);
