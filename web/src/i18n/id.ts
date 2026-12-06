@@ -164,6 +164,16 @@ const id = {
   'set.mcpSubtitle': 'Alat tambahan (MCP)',
   'set.skillSubtitle': 'Skill',
   'set.priceTable': 'Tabel harga model (USD per juta token)',
+  'set.update': 'Pembaruan',
+  'set.updateLocal': 'Versi terpasang',
+  'set.updateLatest': 'Versi terbaru',
+  'set.updateNow': 'Perbarui sekarang',
+  'set.updateBusy': 'Memperbarui…',
+  'set.updateDone': 'Selesai diperbarui ke {v}',
+  'set.updateFailed': 'Pembaruan gagal — cek log di host, lalu coba lagi',
+  'set.updateUpToDate': 'Sudah versi terbaru',
+  'set.updateNoLatest': 'Tidak dapat memeriksa versi terbaru',
+  'set.updateNote': 'Pembaruan berjalan di host (systemd), 1–5 menit; halaman terputus sebentar saat container ditukar.',
 
   // Akun
   'acc.old': 'password lama',
