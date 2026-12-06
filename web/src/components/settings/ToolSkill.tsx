@@ -77,14 +77,12 @@ export function UserMcpToggles() {
                 </small>
               )}
             </span>
-            {s.credentials.length > 0 && (
-              <span
-                className={`usage-pill ${s.tersambung ? 'on' : 'off'}`}
-                title={s.gagal ?? undefined}
-              >
-                {s.tersambung ? t('connected') : s.gagal ? t('failed') : t('notConnected')}
-              </span>
-            )}
+            <span
+              className={`usage-pill ${s.tersambung ? 'on' : s.gagal ? 'off' : ''}`}
+              title={s.gagal ?? undefined}
+            >
+              {s.tersambung ? t('connected') : s.gagal ? t('failed') : t('notConnected')}
+            </span>
             {s.credentials.length > 0 && (
               <button onClick={() => openCredForm(s)} className={s.lengkap ? '' : 'usage-cred-needed'}>
                 {t('tool.credBtn')}
