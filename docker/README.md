@@ -5,8 +5,13 @@ down so future-me doesn't have to remember.
 
 ## First deploy (VPS KVM 2 CPU / 2 GB)
 
-1. Prep the host first: install Docker and Cloudflared, and give it a 2 GB
-   swap (it needs it):
+1. Prep the host first: install Docker, Cloudflared, git, and sqlite3 (the
+   self-update script backs up the DB with it; python3 is the fallback, but
+   install sqlite3 for the preferred path):
+   ```
+   sudo apt update && sudo apt install -y sqlite3
+   ```
+   Then give the VPS a 2 GB swap (it needs it):
    ```
    sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
    sudo mkswap /swapfile && sudo swapon /swapfile
@@ -38,8 +43,11 @@ down so future-me doesn't have to remember.
    sudo cp docker/scripts/owlchat-update.path docker/scripts/owlchat-update.service /etc/systemd/system/
    sudo systemctl daemon-reload && sudo systemctl enable --now owlchat-update.path
    ```
-   (edit `/etc/systemd/system/owlchat-update.path` if the repo is not at
-   `/opt/owlchat`)
+   (repo is at `/opt/owlchat` here; the path is case-sensitive — if your
+   clone is `/opt/OwlChat` or elsewhere, fix `PathExists` in the `.path` unit
+   AND `ExecStart` in the `.service` unit, then `daemon-reload` +
+   `restart owlchat-update.path`. Verify with
+   `systemctl show owlchat-update.path -p Paths`.)
 ## Update
 
 Preferred: one click. Admin Dashboard → Pembaruan shows the installed vs
