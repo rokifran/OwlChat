@@ -33,6 +33,10 @@ connecting a provider, creating family accounts, and everyday chat.
 - **File uploads**: per-user file storage, used as chat/tool context.
 - **Web search config**: stored in DB, keys encrypted, env is fallback only.
 - **Health check**: `GET /api/health`.
+- **One-click self-update**: Admin Dashboard → Pembaruan shows installed vs
+  latest release; the button triggers a backup-then-rebuild on the host via
+  a systemd path unit, with clear success/failure feedback. One-time host
+  setup required — see [docker/README.md](docker/README.md) → "Update".
 
 ## Tech stack
 
@@ -135,6 +139,7 @@ docker compose up -d --build        # serves 127.0.0.1:3100
 | `SEARXNG_URL`     | —            | empty         | Web search fallback; primary config lives in Admin Dashboard (stored in DB, encrypted)            |
 | `PYTHON_BIN`      | —            | `python3`     | Python used to spawn the built-in MCP tool server                                                 |
 | `TOOL_MAX_PARALLEL` | —            | `2`           | Max parallel heavy tool calls (modifikasi_dokumen, jalankan_kode); each slot peaks ~80-110 MB; applies on restart; 1 = serial |
+| `SELF_UPDATE_REMOTE` | —         | GitHub repo URL | Git URL the update panel checks for the newest release tag (`git ls-remote --tags`); set it if you fork or mirror the repo |
 
 ## Project structure
 

@@ -158,9 +158,17 @@ per browser; dark mode without flash on load.
   compose). Use `sqlite3 data/owlchat.db ".backup 'backup.db'"` — safe while
   the server runs. Direct `cp` risks corruption. User uploads live in
   `DATA_DIR/uploads/`.
-- **Update**: `git pull && docker compose up -d --build` (on the VPS) or
-  `pnpm build && pnpm start` (development). DB migrations run automatically at
-  start, in order, never rolled back automatically.
+- **Update (Docker deploy, preferred)**: Admin Dashboard → **Pembaruan**.
+  The panel compares the installed version with the newest release tag;
+  "Perbarui sekarang" triggers the host updater (backup → checkout latest
+  tag → rebuild → container restart) and reports success or failure —
+  a stuck silent button is a bug, not the expected behavior. One-time host
+  setup (systemd path unit) and a troubleshooting checklist live in
+  [docker/README.md](../docker/README.md), section "Update".
+- **Update (manual)**: `git fetch --tags && git checkout <tag-terbaru> &&
+  docker compose up -d --build` (on the VPS) or `pnpm build && pnpm start`
+  (development). DB migrations run automatically at start, in order, never
+  rolled back automatically.
 - **Rotate API key**: Admin Dashboard → Provider → **Edit** (pencil icon);
   leaving the key field empty keeps the old key.
 
@@ -174,3 +182,5 @@ per browser; dark mode without flash on load.
 | Web search returns nothing    | The search engine needs a key that hasn't been filled in. Open **Admin → Mesin pencari**.                                                                                                                 |
 | Forgot admin password         | The password is stored hashed, not recoverable. No built-in reset CLI. Options: edit the `users` table in the DB manually, or delete `DATA_DIR` to start over (**wipes all data**).                        |
 | MCP fails to connect in production | The command isn't in the image. Bake it into `docker/Dockerfile` (pip/uv tool) and rebuild, then register it in the admin dashboard. See section 6.                                     |
+| Update button says "Cannot check the latest version" | The container cannot reach the release tags. Test: `docker exec owlchat git ls-remote --tags https://github.com/rokifran/owlchat.git 'v*'`. Check `SELF_UPDATE_REMOTE` if set. |
+| Update button clicked, "Updating…" for ages, no result | The host updater failed or the path unit is misconfigured. `journalctl -u owlchat-update.service -n 50 --no-pager` on the host shows why. Full checklist: [docker/README.md](../docker/README.md) → "Update". |
