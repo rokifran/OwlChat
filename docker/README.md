@@ -31,11 +31,28 @@ down so future-me doesn't have to remember.
 5. Open `https://chat.example.com` from your phone, ideally on mobile data so
    you're actually testing the tunnel from outside. Log in as admin and create
    the family accounts.
-
+6. One-time setup — enable the self-update path unit (lets the admin
+   dashboard's "Update" button work; without it the button only writes a
+   trigger file that nothing executes):
+   ```
+   sudo cp docker/scripts/owlchat-update.path docker/scripts/owlchat-update.service /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now owlchat-update.path
+   ```
+   (edit `/etc/systemd/system/owlchat-update.path` if the repo is not at
+   `/opt/owlchat`)
 ## Update
 
-When there's new code, same routine:
+Preferred: one click. Admin Dashboard → Pembaruan shows the installed vs
+latest release tag; "Perbarui sekarang" writes
+`docker/data/update.requested`, and the systemd path unit runs
+`docker/scripts/update.sh` on the host: backup DB + files → checkout the
+latest `v*` tag → `docker compose up -d --build` → remove the trigger file.
+Takes a few minutes; the web UI drops for a moment while the container is
+recreated.
 
+If the update fails midway (e.g. build error), the container is untouched
+and the trigger file stays — press the button again to retry once the
+issue is fixed. Manual fallback stays the same as it always was:
 ```
 cd /opt/owlchat && git pull
 cd docker && docker compose up -d --build
@@ -74,3 +91,4 @@ Providers expire or revoke keys eventually. When that day comes:
 | SEARXNG_URL | — | https://search.example.com | Fallback env; primary config in Admin Dashboard → Web search engines |
 | DATA_DIR | — | ./data | SQLite + uploads |
 | ADMIN_USERNAME | — | admin | |
+| SELF_UPDATE_REMOTE | — | https://github.com/rokifran/owlchat.git | Git URL for the version check (`git ls-remote --tags`) |

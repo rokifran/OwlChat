@@ -1,7 +1,8 @@
+import { execFile } from 'node:child_process';
 import { Hono } from 'hono';
 import db from '../lib/db.js';
 import { syncPrices } from '../lib/priceSync.js';
-import fs from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { hashPassword } from '../lib/auth.js';
 import { getAuthUser, requireAdmin, requireAuth } from './middleware.js';
@@ -218,6 +219,62 @@ admin.post('/prices/sync', async (c) => {
   } catch (err) {
     return c.json({ error: (err as Error).message }, 502);
   }
+});
+
+// ---- Versi & self-update ----
+
+// Versi lokal dari package.json repo sendiri — bentuknya stabil, cast satu
+// kali di sini dibaca sekali saat modul dimuat (bukan hardcode).
+const pkgVersion: string = (JSON.parse(
+  readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'),
+) as { version?: string }).version ?? '0.0.0';
+
+// Tag rilis terbaru dari remote (git ls-remote dengan URL langsung — repo
+// git tidak ikut ke image). Cache 5 menit supaya tab tidak spawn git tiap buka.
+let latestCache: { v: string | null; at: number } = { v: null, at: 0 };
+
+function fetchLatestTag(): Promise<string | null> {
+  const remote =
+    process.env.SELF_UPDATE_REMOTE ?? 'https://github.com/rokifran/owlchat.git';
+  return new Promise<string | null>((resolve) => {
+    execFile(
+      'git',
+      ['ls-remote', '--tags', remote, 'v*'],
+      { timeout: 10_000 },
+      (err, stdout) => {
+        if (err) return resolve(null);
+        const tags = stdout
+          .split('\n')
+          .map((l) => (l.trim().split(/\t/)[1] ?? '').replace(/^refs\/tags\//, ''))
+          .filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
+        // Sort numeric — string sort salah urut untuk v1.10.0 vs v1.9.0.
+        tags.sort((a, b) => {
+          const pa = a.slice(1).split('.').map(Number);
+          const pb = b.slice(1).split('.').map(Number);
+          const n = (arr: number[], i: number) => arr[i] ?? 0;
+          return n(pa, 0) - n(pb, 0) || n(pa, 1) - n(pb, 1) || n(pa, 2) - n(pb, 2);
+        });
+        resolve(tags[tags.length - 1] ?? null);
+      },
+    );
+  });
+}
+
+admin.get('/version', async (c) => {
+  if (Date.now() - latestCache.at > 5 * 60_000) {
+    latestCache = { v: await fetchLatestTag(), at: Date.now() };
+  }
+  return c.json({ local: pkgVersion, latest: latestCache.v });
+});
+
+// Trigger self-update: tulis file marker di DATA_DIR (volume ./data rw ke
+// host). Updater host (docker/scripts/update.sh via systemd path unit) yang
+// mengerjakan sisanya — container bisa direcreate di tengah alur, jadi
+// tidak menunggu. Idempotent: tulis ulang timestamp tak masalah.
+admin.post('/update', (c) => {
+  const dir = process.env.DATA_DIR ?? path.resolve(process.cwd(), 'data');
+  fs.writeFileSync(path.join(dir, 'update.requested'), new Date().toISOString());
+  return c.json({ ok: true });
 });
 
 export default admin;

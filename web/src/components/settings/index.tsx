@@ -6,6 +6,7 @@ import {
   Gauge,
   KeyRound,
   PlugZap,
+  RefreshCw,
   Search,
   Server,
   Users,
@@ -17,6 +18,7 @@ import { PasswordForm } from './Akun';
 import { MemoriToggle } from './Memori';
 import { UserMcpToggles, UserSkillToggles } from './ToolSkill';
 import { AdminUsers } from './AdminUsers';
+import { AdminUpdate } from './AdminUpdate';
 import { ProviderAdmin } from './AdminProvider';
 import { SearchAdmin } from './AdminSearch';
 import { McpAdmin } from './AdminMcp';
@@ -72,6 +74,7 @@ const SECTIONS: Section[] = [
       <SkillsAdmin />
     </>
   ) },
+  { key: 'admin-update', label: 'set.update', icon: RefreshCw, adminOnly: true, render: () => <AdminUpdate /> },
 ];
 
 // Grup nav (T18): pemisah pengaturan user vs pengaturan admin — heading label,
