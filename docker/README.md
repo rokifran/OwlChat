@@ -5,11 +5,11 @@ down so future-me doesn't have to remember.
 
 ## First deploy (VPS KVM 2 CPU / 2 GB)
 
-1. Prep the host first: install Docker, Cloudflared, git, and sqlite3 (the
-   self-update script backs up the DB with it; python3 is the fallback, but
-   install sqlite3 for the preferred path):
+1. Prep the host first: install Docker, Cloudflared, and the host tools the
+   self-update script needs (`git` for tags, `sqlite3` for the DB backup —
+   python3 is the fallback, but install sqlite3 for the preferred path):
    ```
-   sudo apt update && sudo apt install -y sqlite3
+   sudo apt update && sudo apt install -y git sqlite3
    ```
    Then give the VPS a 2 GB swap (it needs it):
    ```
@@ -53,16 +53,61 @@ down so future-me doesn't have to remember.
 Preferred: one click. Admin Dashboard → Pembaruan shows the installed vs
 latest release tag; "Perbarui sekarang" writes
 `docker/data/update.requested`, and the systemd path unit runs
-`docker/scripts/update.sh` on the host: backup DB + files → checkout the
-latest `v*` tag → `docker compose up -d --build` → remove the trigger file.
-Takes a few minutes; the web UI drops for a moment while the container is
-recreated.
+`docker/scripts/update.sh` on the host:
 
-If the update fails midway (e.g. build error), the container is untouched
-and the trigger file stays — press the button again to retry once the
-issue is fixed. Manual fallback stays the same as it always was:
 ```
-cd /opt/owlchat && git pull
+button in dashboard
+  → POST /api/admin/update → writes docker/data/update.requested (the data volume)
+  → systemd path unit sees the file appear → owlchat-update.service
+  → update.sh on the host:
+      backup DB (sqlite3, python3 fallback) + tar files
+      → pick the newest tag from git ls-remote (not git describe —
+        see checklist #3) → git checkout <tag>
+      → docker compose up -d --build
+      → remove update.requested
+  → UI polls /api/health + version (up to 10 min), then reports the result
+```
+
+Takes a few minutes; the web UI drops for a moment while the container is
+recreated. While it runs the dashboard shows a status banner and lets you
+stop *watching* (the host update keeps going; reload the page later to see
+the result). If it fails, the panel says so and offers a retry — the button
+never silently spins forever.
+
+**Update fails or never starts? Checklist, in order:**
+
+1. **Trigger file written but service never runs** — is the path unit
+   watching the right path? `systemctl show owlchat-update.path -p Paths`
+   must print your real repo path. The path is **case-sensitive**
+   (`/opt/owlchat` ≠ `/opt/OwlChat` — the classic mistake). Fix both units,
+   `daemon-reload`, `restart owlchat-update.path`. See step 6 of first
+   deploy above.
+2. **Service runs but exits 127 / "command not found"** — install the host
+   tools: `sudo apt install -y sqlite3 git` (update.sh falls back to
+   python3 for the DB backup, but install sqlite3 for the preferred path).
+3. **Service runs, "update ke <old tag>", version never changes** — this
+   was a real bug in old `update.sh` (git describe picks the tag *reachable
+   from HEAD*, which is always the currently-installed one after the first
+   checkout). Fixed in v1.16.5 — update manually once
+   (`git fetch --tags && git checkout <newest-tag>`), newer runs are fine.
+4. **Service rate-limited ("Start request repeated too quickly")** — the
+   script failed several times in a row (systemd limits retries). Fix the
+   cause (see journal), then `sudo systemctl reset-failed
+   owlchat-update.service`, and trigger again. The trigger file must be
+   *absent* before the next attempt: `rm -f
+   /path/to/repo/docker/data/update.requested`.
+5. **Stuck after a previous failure** — a left-over
+   `update.requested` does not re-trigger on `touch` (systemd path units
+   react to the file *appearing*, not existing). Remove it, then press
+   "Perbarui" again.
+
+`journalctl -u owlchat-update.service --since "-15 min" --no-pager` shows
+what actually happened; `-f` alone can miss a fast finished run (oneshot)
+and only replays old entries.
+
+Manual fallback stays the same as it always was:
+```
+cd /path/to/repo && git fetch --tags && git checkout <tag-terbaru>
 cd docker && docker compose up -d --build
 ```
 
