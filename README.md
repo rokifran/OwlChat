@@ -26,7 +26,9 @@ connecting a provider, creating family accounts, and everyday chat.
 - **Built-in MCP tools**: documents (PDF/DOCX), markdown, spreadsheets (XLSX),
   web search (SearXNG/Brave/Exa/Tavily/DuckDuckGo), page reading, diagrams, SVG,
   memory, code execution, skills.
-- **Custom MCP servers**: per-user activation; admin-configured stdio commands.
+- **Custom MCP servers**: per-user activation; admin-configured stdio commands
+  baked into the image (preinstalled: `jobspy-mcp` job search across LinkedIn,
+  Indeed, Glassdoor, ZipRecruiter, Google, Bayt, Naukri, BDJobs).
 - **Skills**: reusable multi-file skill definitions linked to chats.
 - **File uploads**: per-user file storage, used as chat/tool context.
 - **Web search config**: stored in DB, keys encrypted, env is fallback only.
