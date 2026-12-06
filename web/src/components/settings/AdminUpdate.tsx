@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
 import { useLang } from '../../contexts/LanguageContext';
 import '../usage.css';
 
@@ -24,11 +24,16 @@ function cmpVer(a: string, b: string): number {
 const POLL_MS = 2_000;
 const POLL_MAX_MS = 10 * 60_000;
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+type Phase = 'idle' | 'updating' | 'done' | 'failed';
+
 export function AdminUpdate() {
   const { t } = useLang();
   const [ver, setVer] = useState<Ver | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [phase, setPhase] = useState<'idle' | 'updating' | 'done' | 'failed'>('idle');
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [elapsed, setElapsed] = useState(0);
   const pollAbort = useRef(false);
 
   async function loadVersion() {
@@ -63,13 +68,16 @@ export function AdminUpdate() {
     }
     setError(null);
     setPhase('updating');
+    setElapsed(0);
     pollAbort.current = false;
     const start = Date.now();
     // Poll /api/health: server sempat down saat container diswap, lalu
-    // hidup lagi dengan versi baru.
+    // hidup lagi dengan versi baru. Timeout = gagal (dulu diam — tombol
+    // stuck tanpa pesan).
     while (!pollAbort.current && Date.now() - start < POLL_MAX_MS) {
-      await new Promise((res) => setTimeout(res, POLL_MS));
+      await sleep(POLL_MS);
       if (pollAbort.current) return;
+      setElapsed(Date.now() - start);
       try {
         const h = await fetch('/api/health');
         if (!h.ok) continue;
@@ -86,7 +94,43 @@ export function AdminUpdate() {
         // health gagal — container tengah diswap, lanjut polling.
       }
     }
+    // Timeout 10 menit tanpa versi baru — TANDAI gagal (dulu: diam).
+    if (!pollAbort.current) setPhase('failed');
   }
+
+  function stopPolling() {
+    // Batal memantau dari UI — update di host tetap jalan; versi aktual
+    // bisa dicek saat halaman dibuka lagi.
+    pollAbort.current = true;
+    setPhase('idle');
+  }
+
+  const busy = phase === 'updating';
+  const banner =
+    phase === 'done' ? (
+      <p className="usage-banner usage-banner--ok" role="status">
+        <CheckCircle2 size={16} aria-hidden="true" />
+        <span>{t('set.updateDone', { v: ver?.local ?? '' })}</span>
+      </p>
+    ) : phase === 'failed' ? (
+      <p className="usage-banner usage-banner--err" role="alert">
+        <AlertCircle size={16} aria-hidden="true" />
+        <span>{t('set.updateFailed')}</span>
+      </p>
+    ) : busy ? (
+      <p className="usage-banner usage-banner--busy" role="status">
+        <Loader2 size={16} aria-hidden="true" className="usage-spin" />
+        <span>
+          {t('set.updateBusy')}{' '}
+          {/* Durasi berjalan: "42 dtk" / "3 mnt 12 dtk" — jujur tanpa
+              progress bar palsu (durasi build host tak terprediksi). */}
+          {elapsed < 60_000
+            ? `${Math.round(elapsed / 1000)} dtk`
+            : `${Math.floor(elapsed / 60_000)} mnt ${Math.round((elapsed % 60_000) / 1000)} dtk`}
+        </span>
+      </p>
+    ) : null;
+
   return (
     <div className="usage-page">
       <h2 className="usage-title">
@@ -106,40 +150,36 @@ export function AdminUpdate() {
         </tbody>
       </table>
       <p className="usage-dialog-hint">{t('set.updateNote')}</p>
+      {banner}
       <div className="usage-actions" style={{ marginTop: 'var(--space-3)' }}>
-        <button
-          type="button"
-          disabled={!canUpdate || phase === 'updating'}
-          onClick={() => void requestUpdate()}
-        >
-          {phase === 'updating'
-            ? t('set.updateBusy')
-            : canUpdate
+        {busy ? (
+          <button type="button" onClick={stopPolling}>
+            {t('set.updateStopPoll')}
+          </button>
+        ) : phase === 'failed' ? (
+          <button
+            type="button"
+            onClick={() => {
+              setPhase('idle');
+              void requestUpdate();
+            }}
+          >
+            {t('set.updateRetry')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={!canUpdate}
+            onClick={() => void requestUpdate()}
+          >
+            {canUpdate
               ? t('set.updateNow')
               : ver?.latest
                 ? t('set.updateUpToDate')
                 : t('set.updateNoLatest')}
-        </button>
-        {phase === 'updating' && (
-          <button
-            type="button"
-            onClick={() => {
-              pollAbort.current = true;
-              setPhase('idle');
-            }}
-          >
-            {t('close')}
           </button>
         )}
       </div>
-      {phase === 'done' && (
-        <p className="usage-ok">
-          {t('set.updateDone', { v: ver?.local ?? '' })} ✓
-        </p>
-      )}
-      {phase === 'failed' && (
-        <p className="usage-over">{t('set.updateFailed')}</p>
-      )}
     </div>
   );
 }
