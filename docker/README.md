@@ -115,48 +115,100 @@ cd docker && docker compose up -d --build
 
 ## External MCP servers
 
-MCP commands run inside the container, so anything that downloads at runtime
-(`npx …`, `uvx …`) fails — only commands already installed inside the
-container work. Nothing is preinstalled; the admin installs the servers they
-actually need, manually, while the container is running:
+The admin dashboard's **Command / URL** field accepts four kinds of MCP
+server. Pick the row that matches where the server lives:
+
+| Kind | Command field example | Runs where | Downloads at runtime |
+|---|---|---|---|
+| Remote URL | `https://api.githubcopilot.com/mcp/` | Another host (HTTP) | n/a — nothing installed |
+| Docker container | `http://mcp-github:8082` | Host compose network | n/a — image pulled by compose |
+| uvx / npx (dev only) | `uvx mcp-server-fetch` | Inside the owlchat container | **fails in production** |
+| Local binary | `jobspy-mcp` | Inside the owlchat container | must be installed first |
+
+### 1. Remote MCP (URL) — hosted or container
+
+The command field takes an `http(s)://` URL: OwlChat connects directly via
+Streamable HTTP (older SSE-only servers get a one-time fallback), with no
+local process. Two patterns:
+
+**Hosted remote (e.g. GitHub's official remote server):**
+
+- name: `github`
+- command: `https://api.githubcopilot.com/mcp/`
+- headers JSON (admin, optional): `{"X-MCP-Toolsets": "repos,issues"}`
+- credential field: KEY `GITHUB_PAT`, label "GitHub Token", **wajib** — each
+  user fills their own PAT, sent as `Authorization: Bearer <pat>`. Reference
+  it in a static header as `{"Authorization": "Bearer {GITHUB_PAT}"}` or let
+  it ride as its own header; readonly via `/readonly` path or
+  `{"X-MCP-Readonly": "true"}`.
+
+**MCP docker container on the same host** (e.g. the official GitHub MCP
+server, no docker-in-docker — the compose profile runs it on the internal
+network only):
+
+```bash
+docker compose --profile mcp-github up -d
+```
+
+- command: `http://mcp-github:8082`
+- credentials/headers: same as the hosted pattern above; the token is never
+  baked into the container env — one container serves every user with their
+  own identity.
+
+Nothing is installed inside the owlchat container for either pattern.
+
+### 2. uvx / npx — development machine only
+
+On a dev machine (`pnpm dev`), `uvx` and `npx` work as-is — register:
+
+- `uvx mcp-server-fetch` (Python; downloads the package on first run)
+- `npx -y @modelcontextprotocol/server-everything` (Node; `-y` skips the
+  install prompt)
+- with arguments: `uvx some-mcp-server --flag value`
+- with env vars: server row **env JSON** (admin), e.g.
+  `{"SOME_API_KEY": "..."}`; per-user credentials can override the same keys.
+
+This **fails in the production container**: `npx`/`uvx` download at runtime
+and the container has no such packages baked in. Production uses one of the
+two patterns below.
+
+### 3. Local binary — install into the running container
+
+Python-based server:
 
 ```bash
 docker exec -it owlchat pip install --no-cache-dir jobspy-mcp==0.2.0
 ```
 
-Then register the binary's plain command (`jobspy-mcp`) in the admin
-dashboard like any other server. For an npm-based server, install its
-package globally first (`docker exec -it owlchat npm install -g <pkg>`;
-Node 22 ships in the image), then register its binary. Add the same install
-to a custom Dockerfile (`RUN pip install --no-cache-dir jobspy-mcp==X.Y.Z`
-or `RUN pip install uv && uv tool install <pkg-mcp>==X.Y.Z`) if it must
-survive image rebuilds and self-updates.
+Node-based server (Node 22 ships in the image):
 
-### Remote MCP (URL) — termasuk GitHub via container host
+```bash
+docker exec -it owlchat npm install -g <pkg>
+```
 
-Sejak T27, kolom perintah di dashboard admin menerima URL `http(s)://`:
-OwlChat connect langsung via Streamable HTTP (fallback SSE), tanpa proses
-lokal. Dua pola:
+Or pre-fetch into a pinned uv tool (no runtime resolution):
 
-1. **Remote publik** — mis. GitHub hosting resmi:
-   name `github`, command `https://api.githubcopilot.com/mcp/`, lalu admin
-   mendeklarasikan credential `Authorization` (user mengisi PAT masing-masing;
-   dikirim sebagai `Authorization: Bearer <pat>`). Toolset via header statis
-   `{"X-MCP-Toolsets": "repos,issues"}` (JSON headers di form) atau path
-   `/x/<toolset>`; read-only via `/readonly`.
-2. **MCP docker di host yang sama** — contoh GitHub MCP Server resmi:
-   ```
-   docker compose --profile mcp-github up -d
-   ```
-   Service `mcp-github` (ghcr.io/github/github-mcp-server, mode `http`)
-   hidup di jaringan compose internal (tidak ada port ke host). Daftarkan
-   di dashboard: command `http://mcp-github:8082`, credential `Authorization`
-   per user (PAT). Token tidak pernah dibake ke env container — satu
-   container melayani semua user dengan identitas masing-masing.
+```bash
+docker exec -it owlchat sh -c "pip install uv && uv tool install <pkg-mcp>==X.Y.Z"
+```
 
-Header statis admin diisi di form (JSON); kredensial user yang
-direferensikan `{KEY}` di header statis di-substitusi per request. Tidak ada
-install ke container owlchat yang diperlukan untuk kedua pola ini.
+Then register the binary's plain command (`jobspy-mcp`) in the dashboard.
+Anything installed this way disappears on container recreate — add the same
+install to a custom Dockerfile to survive image rebuilds and self-updates:
+
+```dockerfile
+RUN pip install --no-cache-dir jobspy-mcp==X.Y.Z
+# or: RUN pip install uv && uv tool install <pkg-mcp>==X.Y.Z
+# or: RUN npm install -g <pkg>
+```
+
+### Verifying any of the four
+
+Save the server in the admin dashboard, then check **Koneksi MCP aktif** on
+the same page after a user enables it: status **Connected** plus a tool count
+means the transport works; hover **Failed** for the underlying error
+(401/403 = bad token, ECONNREFUSED = wrong container/URL, `spawn … ENOENT` =
+binary not installed in the container).
 
 ## Backup
 

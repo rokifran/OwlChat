@@ -113,23 +113,41 @@ When you ask a question, the model may use built-in tools automatically:
 - **Admin** registers external MCP servers in
   **Pengaturan → Admin → MCP & Skill**, including any credential fields they
   need (mark them **wajib** so users can't activate the server before filling
-  them in). Two kinds of entry:
-  - **stdio command** — a local process spawned inside the production
-    container. The server must be installed there first by the admin —
-    manually via `docker exec owlchat pip install …`, or pinned in a custom
-    Dockerfile (see `docker/README.md` → "External MCP servers"). Commands
-    like `npx …`/`uvx …` that download at runtime will fail in the container.
+  them in). Four kinds of entry — full runbook in `docker/README.md` →
+  "External MCP servers":
+
+  | Kind | Example command | Works in production? |
+  |---|---|---|
+  | Remote URL | `https://api.githubcopilot.com/mcp/` | ✅ |
+  | Docker container on the host | `http://mcp-github:8082` | ✅ |
+  | uvx / npx | `uvx mcp-server-fetch` | ⚠️ dev machine only (`pnpm dev`) |
+  | Local binary | `jobspy-mcp` | ✅ after installing it first |
+
   - **remote URL** — an `http(s)://` endpoint: OwlChat connects directly via
     Streamable HTTP (older SSE-only servers get a one-time fallback), with no
     local process and nothing to install. Optional static headers (JSON) can
     be set by the admin; a user credential referenced as `{KEY}` inside a
     header is substituted per request (e.g. header
     `Authorization: Bearer {GITHUB_PAT}`), and credentials not referenced
-    are sent as their own header. Hosted servers (e.g. GitHub's remote MCP
-    at `https://api.githubcopilot.com/mcp/`) and MCP containers on the same
-    Docker network (e.g. `http://mcp-github:8082` from the compose profile
-    in `docker/README.md`) both work this way.
+    are sent as their own header. Read-only via `/readonly` path or the
+    `{"X-MCP-Readonly": "true"}` header.
+  - **stdio command (uvx / npx)** — spawns a local process that downloads
+    its package at runtime (`uvx mcp-server-fetch`,
+    `npx -y @modelcontextprotocol/server-everything`). Convenient on a dev
+    machine; **fails in the production container**, which has no network
+    downloads baked in — use a local binary or a remote URL there.
+  - **stdio command (local binary)** — a plain command already installed
+    inside the production container:
+    `docker exec -it owlchat pip install --no-cache-dir <pkg>==X.Y.Z`
+    (Python) or `docker exec -it owlchat npm install -g <pkg>` (Node 22 is
+    in the image), then register the binary name. Reinstall after container
+    recreate, or pin it in a custom Dockerfile to survive rebuilds.
+  - **credentials** work the same everywhere: admin declares fields (env key
+    + label + wajib), users fill their own values; stdio servers get them as
+    environment variables, remote servers as request headers.
   The built-in Python tools are always available.
+  After enabling a server, the admin page's **Koneksi MCP aktif** table shows
+  Connected (tool count) or Failed (hover for the error).
 
 ## 7. Skills
 
