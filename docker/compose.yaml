@@ -20,3 +20,14 @@ services:
       - DEFAULT_MODEL=${DEFAULT_MODEL:-kerja-utama}
       - SEARXNG_URL=${SEARXNG_URL:-https://search.example.com}
       - TOOL_MAX_PARALLEL=${TOOL_MAX_PARALLEL:-2}
+
+  # Opsional: MCP server GitHub sebagai container HTTP di jaringan internal
+  # (tanpa port ke host). Aktifkan: docker compose --profile mcp-github up -d
+  # Lalu daftarkan URL http://mcp-github:8082 di dashboard admin OwlChat;
+  # PAT per user dikirim sebagai header Authorization (kredensial MCP).
+  mcp-github:
+    image: ghcr.io/github/github-mcp-server
+    command: ["http"]
+    restart: unless-stopped
+    profiles: ["mcp-github"]
+    expose: ["8082"]

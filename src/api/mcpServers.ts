@@ -2,6 +2,9 @@
 // Credential di-deklarasikan admin sebagai daftar field (key env, label, wajib);
 // nilainya diisi per user dan disimpan di user_mcp.env_json, tidak pernah
 // dikirim balik ke browser setelah disimpan.
+// Dua varian command: perintah stdio, atau URL http(s):// = remote MCP
+// (transport Streamable HTTP/SSE di mcpRunner; headers_json = header statis,
+// credential user di-substitusi ke header {KEY} / dikirim verbatim).
 import { Hono } from 'hono';
 import db from '../lib/db.js';
 import { requireAdmin, requireAuth } from './middleware.js';
@@ -11,6 +14,30 @@ export interface CredentialField {
   key: string;
   label: string;
   required: boolean;
+}
+
+export function isRemoteCommand(command: string): boolean {
+  return /^https?:\/\//i.test(command.trim());
+}
+
+// Header statis admin untuk remote MCP: object {Nama: value}, value string
+// tidak kosong. Dikirim apa adanya ke server remote — hanya admin yang
+// bisa melihat/mengubahnya lewat endpoint ini.
+function validateHeaders(input: unknown): Record<string, string> | string {
+  if (input === undefined || input === null) return {};
+  if (typeof input !== 'object' || Array.isArray(input)) {
+    return 'headers harus object {Nama: value}';
+  }
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+    const key = k.trim();
+    if (!key) return 'headers: nama header tidak boleh kosong';
+    if (typeof v !== 'string' || !v.trim()) {
+      return `headers[${key}]: value harus string tidak kosong`;
+    }
+    out[key] = v.trim();
+  }
+  return out;
 }
 
 export function parseCredentials(raw: string): CredentialField[] {
@@ -66,8 +93,12 @@ adminMcp.get('/', (c) => {
       `SELECT m.*, (SELECT COUNT(*) FROM user_mcp u WHERE u.mcp_server_id = m.id AND u.enabled = 1) AS enabled_count
        FROM mcp_servers m ORDER BY m.id`
     )
-    .all();
-  return c.json({ servers: rows });
+    .all() as (Record<string, unknown> & { command: string })[];
+  // Flag varian untuk UI (badge Remote/Stdio); headers_json ikut karena
+  // endpoint ini admin-only dan form edit perlu menampilkan header statis.
+  return c.json({
+    servers: rows.map((r) => ({ ...r, remote: isRemoteCommand(r.command) })),
+  });
 });
 
 adminMcp.post('/', async (c) => {
@@ -77,17 +108,31 @@ adminMcp.post('/', async (c) => {
       command?: string;
       env?: Record<string, string>;
       credentials?: unknown;
+      headers?: unknown;
     }>()
     .catch(() => null);
   if (!body?.name?.trim() || !body?.command?.trim()) {
     return c.json({ error: 'name dan command wajib' }, 400);
   }
+  if (isRemoteCommand(body.command) && !new URL(body.command).hostname) {
+    return c.json({ error: 'URL remote tidak valid' }, 400);
+  }
   const creds = validateCredentials(body.credentials ?? []);
   if (typeof creds === 'string') return c.json({ error: creds }, 400);
+  const headers = validateHeaders(body.headers);
+  if (typeof headers === 'string') return c.json({ error: headers }, 400);
   try {
     const r = db
-      .prepare('INSERT INTO mcp_servers (name, command, env_json, credentials_json) VALUES (?, ?, ?, ?)')
-      .run(body.name.trim(), body.command.trim(), JSON.stringify(body.env ?? {}), JSON.stringify(creds));
+      .prepare(
+        'INSERT INTO mcp_servers (name, command, env_json, credentials_json, headers_json) VALUES (?, ?, ?, ?, ?)'
+      )
+      .run(
+        body.name.trim(),
+        body.command.trim(),
+        JSON.stringify(body.env ?? {}),
+        JSON.stringify(creds),
+        JSON.stringify(headers)
+      );
     return c.json({ server: { id: Number(r.lastInsertRowid), name: body.name.trim() } }, 201);
   } catch {
     return c.json({ error: 'Nama sudah dipakai' }, 409);
@@ -99,28 +144,45 @@ adminMcp.put('/:id', async (c) => {
   const exists = db.prepare('SELECT id FROM mcp_servers WHERE id = ?').get(id);
   if (!exists) return c.json({ error: 'Tidak ditemukan' }, 404);
   const body = await c.req
-    .json<{ name?: string; command?: string; env?: Record<string, string>; credentials?: unknown }>()
+    .json<{
+      name?: string;
+      command?: string;
+      env?: Record<string, string>;
+      credentials?: unknown;
+      headers?: unknown;
+    }>()
     .catch(() => null);
   if (!body?.name?.trim() || !body?.command?.trim()) {
     return c.json({ error: 'name dan command wajib' }, 400);
   }
+  if (isRemoteCommand(body.command) && !new URL(body.command).hostname) {
+    return c.json({ error: 'URL remote tidak valid' }, 400);
+  }
   const creds = validateCredentials(body.credentials ?? []);
   if (typeof creds === 'string') return c.json({ error: creds }, 400);
-  // Form edit UI tidak mengirim env — pertahankan env server yang sudah ada
+  // Form edit UI tidak mengirim env/headers — pertahankan yang sudah ada
   // kalau body tidak menyertakannya.
-  const env =
-    body.env ?? JSON.parse(
-      (db.prepare('SELECT env_json FROM mcp_servers WHERE id = ?').get(id) as { env_json: string }).env_json || '{}'
-    ) as Record<string, string>;
+  const prev = db
+    .prepare('SELECT env_json, headers_json FROM mcp_servers WHERE id = ?')
+    .get(id) as { env_json: string; headers_json?: string };
+  const env = body.env ?? (JSON.parse(prev.env_json || '{}') as Record<string, string>);
+  const headers = validateHeaders(body.headers ?? JSON.parse(prev.headers_json || '{}'));
+  if (typeof headers === 'string') return c.json({ error: headers }, 400);
   try {
-    db.prepare('UPDATE mcp_servers SET name = ?, command = ?, env_json = ?, credentials_json = ? WHERE id = ?').run(
+    db.prepare(
+      'UPDATE mcp_servers SET name = ?, command = ?, env_json = ?, credentials_json = ?, headers_json = ? WHERE id = ?'
+    ).run(
       body.name.trim(),
       body.command.trim(),
       JSON.stringify(env),
       JSON.stringify(creds),
+      JSON.stringify(headers),
       id
     );
-    // Buang credential user yang tidak lagi dideklarasikan.
+    // Buang credential user yang tidak lagi dideklarasikan; command/headers
+    // bisa berubah → klien lama dibuang supaya koneksi berikutnya memakai
+    // konfigurasi baru (dropClient dengan userId -1 menghapus semua user).
+    dropClient(id, -1);
     const valid = new Set(creds.map((f) => f.key));
     const rows = db
       .prepare('SELECT user_id, env_json FROM user_mcp WHERE mcp_server_id = ?')
