@@ -4,7 +4,7 @@ import { renderAsync } from 'pele/lazy';
 import { docxToHtml, type DocPageStyle, type DocHf } from './docxRender';
 import PdfCanvas from './PdfCanvas';
 import Markdown from './Markdown';
-import MermaidDiagram, { applyDefaultFlowchartStyle } from './MermaidDiagram';
+import MermaidDiagram, { applyDefaultFlowchartStyle, peleFonts } from './MermaidDiagram';
 import { useLang } from '../contexts/LanguageContext';
 import './preview.css';
 
@@ -411,8 +411,7 @@ export default function PreviewPanel({
     const { svg } = await renderAsync(applyDefaultFlowchartStyle(mdText), {
       idPrefix: 'export-',
       responsive: false, // ukuran tetap dari width/height natural
-      fontFamily: 'var(--font-sans)',
-      fontFamilyMono: 'var(--font-mono)',
+      ...peleFonts(),
     });
     const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
     const el = doc.documentElement as unknown as SVGSVGElement;
