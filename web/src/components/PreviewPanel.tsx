@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Image as ImageIcon, PenTool, FileText, FileType, File } from 'lucide-react';
+import { renderAsync } from 'pele/lazy';
 import { docxToHtml, type DocPageStyle, type DocHf } from './docxRender';
 import PdfCanvas from './PdfCanvas';
 import Markdown from './Markdown';
@@ -337,73 +338,93 @@ export default function PreviewPanel({
     return new XMLSerializer().serializeToString(clone);
   }
 
-  // Ekspor diagram: re-render dengan tema TERANG (teks gelap di kertas putih),
-  // lalu inline semua CSS ke atribut presentasi agar portabel ke viewer
-  // apa pun (Gwenview/QtSvg, Inkscape, Word).
+  // Resolve var(--pele-*) / alias var(--_x) pada SVG Pele menjadi nilai literal
+  // agar portabel ke viewer apa pun (Gwenview/QtSvg, Inkscape, Word). Ekspor
+  // mengikuti tema aktif user saat ini (panel preview memakai tema itu).
+  function resolveCssVars(el: SVGSVGElement): void {
+    const computed = getComputedStyle(document.documentElement);
+
+    // Resolver dengan peta alias root svg (--_x → var(--pele-y,#hex)).
+    function resolve(value: string, rootMap: Record<string, string>): string {
+      let out = value;
+      for (let i = 0; i < 5 && out.includes('var('); i++) {
+        out = out.replace(/var\((--[^),]+)(?:,([^)]*))?\)/g, (m, name: string, fb: string | undefined) => {
+          if (rootMap[name]) return rootMap[name];
+          if (name === '--font-sans') return FONTS.sans;
+          if (name === '--font-mono') return FONTS.mono;
+          const v = computed.getPropertyValue(name).trim();
+          if (v) return v;
+          return fb !== undefined ? fb.trim() : m;
+        });
+      }
+      return out;
+    }
+
+    const apply = (e: Element, rootMap: Record<string, string>) => {
+      const st = e.getAttribute('style');
+      if (st && st.includes('var(')) {
+        const parts: string[] = [];
+        for (const p of st.split(';').filter(Boolean)) {
+          const idx = p.indexOf(':');
+          if (idx < 0) continue;
+          const prop = p.slice(0, idx).trim();
+          const value = p.slice(idx + 1).replace(/!important/g, '').trim();
+          const resolved = resolve(value, rootMap);
+          if (resolved.includes('var(')) continue; // tak terresolve → buang properti
+          parts.push(`${prop}:${resolved}`);
+        }
+        if (parts.length) e.setAttribute('style', parts.join(';'));
+        else e.removeAttribute('style');
+      }
+      for (const attr of ['fill', 'stroke', 'color', 'font-family', 'font-weight', 'rx', 'stroke-width', 'stroke-dasharray']) {
+        const v = e.getAttribute(attr);
+        if (v && v.includes('var(')) {
+          const resolved = resolve(v, rootMap);
+          if (!resolved.includes('var(')) e.setAttribute(attr, resolved);
+        }
+      }
+    };
+
+    // root svg: mapping alias --_x:var(--pele-y,#hex) + properti var(--_x) →
+    // konsultasikan mapping sendiri sebelum computed style.
+    const rootMap: Record<string, string> = {};
+    for (const p of (el.getAttribute('style') ?? '').split(';').filter(Boolean)) {
+      const idx = p.indexOf(':');
+      if (idx < 0) continue;
+      rootMap[p.slice(0, idx).trim()] = p.slice(idx + 1).trim();
+    }
+    apply(el, rootMap);
+    for (const e2 of Array.from(el.querySelectorAll('*'))) apply(e2, rootMap);
+  }
+
+  const FONTS = {
+    sans: getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim() || 'sans-serif',
+    mono: getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || 'monospace',
+  };
+
+  // Ekspor diagram: render ulang via pele, lalu inline semua warna CSS
+  // variables ke nilai literal agar portabel ke viewer apa pun.
+  // renderAsync dipakai (bukan render sync) agar lazy entry tidak perlu
+  // load diagram type dulu — hasil 1 SVG string sama.
   async function exportDiagramSvgString(): Promise<string | null> {
     if (!file || !mdText) return null;
-    const mermaid = (await import('mermaid')).default;
-    mermaid.initialize({
-      startOnLoad: false,
-      securityLevel: 'strict',
-      suppressErrorRendering: true,
-      look: 'classic',
-      htmlLabels: false,
-      flowchart: { htmlLabels: false },
-      theme: 'default', // tema terang untuk hasil ekspor
+    const { svg } = await renderAsync(applyDefaultFlowchartStyle(mdText), {
+      idPrefix: 'export-',
+      responsive: false, // ukuran tetap dari width/height natural
+      fontFamily: 'var(--font-sans)',
+      fontFamilyMono: 'var(--font-mono)',
     });
-    const { svg } = await mermaid.render(
-      `export-${Date.now()}`,
-      applyDefaultFlowchartStyle(mdText)
-    );
     const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
     const el = doc.documentElement as unknown as SVGSVGElement;
     // ukuran eksplisit dari viewBox
     const vb = el.viewBox.baseVal;
     el.setAttribute('width', String(vb.width || 800));
     el.setAttribute('height', String(vb.height || 600));
-    // inline CSS → atribut presentasi
-    const styleEl = el.querySelector('style');
-    if (styleEl) {
-      const css = styleEl.textContent ?? '';
-      for (const rule of css.split('}')) {
-        const [sel, body] = rule.split('{');
-        if (!sel || !body) continue;
-        for (const selector of sel.split(',')) {
-          const target = selector.trim();
-          if (!target) continue;
-          let elements: Element[];
-          try {
-            elements = Array.from(el.querySelectorAll(target));
-          } catch {
-            continue;
-          }
-          for (const e2 of elements) {
-            for (const decl of body.split(';')) {
-              const idx = decl.indexOf(':');
-              if (idx < 0) continue;
-              const prop = decl.slice(0, idx).trim();
-              const value = decl.slice(idx + 1).replace(/!important/g, '').trim();
-              if (
-                ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'font-family', 'font-size', 'font-weight', 'text-anchor'].includes(prop) &&
-                value
-              ) {
-                e2.setAttribute(prop, value);
-              }
-            }
-          }
-        }
-      }
-      styleEl.remove();
-    }
-    // buang !important & atribut class/style (tanpa CSS engine pun tetap benar)
-    for (const e2 of Array.from(el.querySelectorAll('[style],[class]'))) {
-      const st = e2.getAttribute('style') ?? '';
-      if (st.includes('!important')) e2.setAttribute('style', st.replace(/\s*!important/g, ''));
+    resolveCssVars(el);
+    // buang atribut class (tanpa CSS engine pun tetap benar)
+    for (const e2 of Array.from(el.querySelectorAll('[class]'))) {
       e2.removeAttribute('class');
     }
-    el.removeAttribute('class');
-    el.removeAttribute('style');
     // Kertas putih eksplisit — tanpa transparansi agar viewer apa pun
     // (Gwenview dll) tidak menampilkannya gelap.
     const NS = 'http://www.w3.org/2000/svg';
