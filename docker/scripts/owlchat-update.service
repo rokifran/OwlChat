@@ -1,0 +1,10 @@
+# Contoh systemd service OwlChat — dipasangkan dengan owlchat-update.path.
+# TimeoutStartSec longgar: build Docker di VPS 2 CPU bisa beberapa menit.
+
+[Unit]
+Description=OwlChat self-update (backup, checkout tag terbaru, rebuild)
+
+[Service]
+Type=oneshot
+ExecStart=/opt/owlchat/docker/scripts/update.sh
+TimeoutStartSec=1800

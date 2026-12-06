@@ -1,0 +1,16 @@
+# Contoh systemd path unit OwlChat — salin ke /etc/systemd/system/
+# (edit PathExists bila repo tidak di /opt/owlchat). Setup sekali:
+#
+#   sudo cp docker/scripts/owlchat-update.path /etc/systemd/system/
+#   sudo cp docker/scripts/owlchat-update.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now owlchat-update.path
+#
+# Tanpa unit ini, tombol "Perbarui" di dashboard hanya menulis trigger file
+# di docker/data/update.requested — tidak pernah dieksekusi.
+
+[Path]
+PathExists=/opt/owlchat/docker/data/update.requested
+
+[Install]
+WantedBy=multi-user.target
