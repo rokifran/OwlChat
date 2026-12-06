@@ -19,7 +19,7 @@ RUN pnpm build
 
 FROM python:3.12-slim
 # Node 22 side-by-side via NodeSource (GLIBC cocok karena base Debian sama).
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates sqlite3 \
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates git sqlite3 \
   && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
   && apt-get install -y --no-install-recommends nodejs \
   && rm -rf /var/lib/apt/lists/*
