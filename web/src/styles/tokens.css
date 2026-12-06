@@ -195,6 +195,33 @@
   --shadow-sm: 0 1px 2px rgba(43, 42, 38, 0.06);
   --shadow-md: 0 4px 16px rgba(43, 42, 38, 0.08);
   --shadow-lg: 0 20px 45px rgba(43, 42, 38, 0.10), 0 1px 3px rgba(43, 42, 38, 0.06);
+  /* Pele (diagram mermaid) — var untuk svg.pele. */
+  --pele-bg: var(--bg-elevated);
+  --pele-fg: var(--text-primary);
+  --pele-fg-on-light: #2B2A26; /* teks di atas fill terang source */
+  --pele-fg-on-dark: #F4EFE6;
+  --pele-muted: var(--text-tertiary);
+  --pele-line: var(--text-secondary);
+  --pele-surface: var(--bg-secondary);
+  --pele-surface-alt: var(--bg-tertiary);
+  --pele-border: var(--border-color);
+  --pele-accent: var(--accent);
+  --pele-critical: var(--danger);
+  --pele-error: var(--danger);
+  --pele-font: var(--font-sans);
+  --pele-font-mono: var(--font-mono);
+  --pele-title-weight: 700;
+  --pele-heading-weight: 700;
+  --pele-bold-weight: 700;
+  --pele-radius: var(--radius-md);
+  --pele-series-1: var(--label-terracotta);
+  --pele-series-2: var(--label-biru);
+  --pele-series-3: var(--label-olive);
+  --pele-series-4: var(--label-plum);
+  --pele-series-5: var(--label-teal);
+  --pele-series-6: var(--label-cokelat);
+  --pele-series-7: var(--accent);
+  --pele-series-8: var(--info);
 }
 
 /* ============================================================
@@ -289,6 +316,34 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.25);
+  /* Pele (diagram mermaid) — var untuk svg.pele. Hex fg-on-* sama di kedua tema
+     (dipakai Pele untuk kontras terhadap fill source, tidak transitif). */
+  --pele-bg: var(--bg-elevated);
+  --pele-fg: var(--text-primary);
+  --pele-fg-on-light: #2B2A26;
+  --pele-fg-on-dark: #F4EFE6;
+  --pele-muted: var(--text-tertiary);
+  --pele-line: var(--text-secondary);
+  --pele-surface: var(--bg-secondary);
+  --pele-surface-alt: var(--bg-tertiary);
+  --pele-border: var(--border-color);
+  --pele-accent: var(--accent);
+  --pele-critical: var(--danger);
+  --pele-error: var(--danger);
+  --pele-font: var(--font-sans);
+  --pele-font-mono: var(--font-mono);
+  --pele-title-weight: 700;
+  --pele-heading-weight: 700;
+  --pele-bold-weight: 700;
+  --pele-radius: var(--radius-md);
+  --pele-series-1: var(--label-terracotta);
+  --pele-series-2: var(--label-biru);
+  --pele-series-3: var(--label-olive);
+  --pele-series-4: var(--label-plum);
+  --pele-series-5: var(--label-teal);
+  --pele-series-6: var(--label-cokelat);
+  --pele-series-7: var(--accent);
+  --pele-series-8: var(--info);
 }
 
 /* Icon lucide di mana pun: rapat vertikal & warna mengikuti teks. */

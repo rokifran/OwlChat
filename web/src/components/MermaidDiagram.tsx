@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { renderAsync, PeleError, type RenderOptions } from 'pele/lazy';
 import { TriangleAlert } from 'lucide-react';
 
 // Default style flowchart ala OwlChat: soft, satu warna per jenis shape,
@@ -107,7 +108,7 @@ export function sanitizeMermaid(code: string): string {
           inner += c;
           j++;
         }
-        if (depth === 0 && BAD.test(inner)) {
+        if (BAD.test(inner)) {
           const cleaned = inner.replace(/[[\]{}|;']/g, '').replace(/"/g, "'");
           out += `${id}["${cleaned.trim()}"]`;
           i = j + 1;
@@ -125,9 +126,9 @@ export function sanitizeMermaid(code: string): string {
   return lines.join('\n');
 }
 
-// Render kode Mermaid menjadi SVG langsung di browser (ala GitHub/Notion).
+// Render kode Mermaid menjadi SVG via Pele (sinkron + theming CSS variables).
 // Gagal parse → tampilkan kode mentah dengan pesan error.
-let seq = 0;
+let idx = 0;
 
 export default function MermaidDiagram({
   code,
@@ -140,34 +141,21 @@ export default function MermaidDiagram({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
-  const theme = useThemeSafe();
   const onSvgRef = useRef(onSvg);
   onSvgRef.current = onSvg;
 
   useEffect(() => {
-    let cancelled = false;
+    const styled = applyDefaultFlowchartStyle(code);
+    const attempts = [styled, sanitizeMermaid(styled), code];
     (async () => {
-      const mermaid = (await import('mermaid')).default;
-      // Default style diterapkan dulu; lalu dua percobaan: langsung & tersanitasi.
-      const styled = applyDefaultFlowchartStyle(code);
-      const attempts = [styled, sanitizeMermaid(styled), code];
-      for (let attempt = 0; attempt < attempts.length; attempt++) {
-        const id = `mermaid-${Date.now()}-${seq++}`;
+      for (const [i, attempt] of attempts.entries()) {
         try {
-          mermaid.initialize({
-            startOnLoad: false,
-            securityLevel: 'strict',
-            suppressErrorRendering: true, // jangan sisipkan div error mermaid ke DOM
-            // look classic + htmlLabels:false → label dirender sebagai
-            // <text> SVG asli (portabel ke Inkscape/Gwenview), bukan
-            // foreignObject HTML yang hanya terbaca di browser.
-            look: 'classic',
-            htmlLabels: false,
-            flowchart: { htmlLabels: false },
-            theme: theme === 'dark' ? 'dark' : 'default',
-          });
-          const { svg } = await mermaid.render(id, attempts[attempt]!.trim());
-          if (cancelled) return;
+          const opts: RenderOptions = {
+            idPrefix: `md-${idx++}-${i}`,
+            fontFamily: 'var(--font-sans)',
+            fontFamilyMono: 'var(--font-mono)',
+          };
+          const { svg } = await renderAsync(attempt.trim(), opts);
           if (ref.current) {
             ref.current.innerHTML = svg;
             const el = ref.current.querySelector('svg');
@@ -176,18 +164,19 @@ export default function MermaidDiagram({
           setError(null);
           return;
         } catch (e) {
-          // mermaid meninggalkan elemen error (id berawalan 'd') — bersihkan
-          document.getElementById(`d${id}`)?.remove();
-          if (attempt === attempts.length - 1 && !cancelled) {
-            setError(e instanceof Error ? e.message : String(e));
+          if (i === attempts.length - 1) {
+            setError(
+              e instanceof PeleError
+                ? `${e.message}${e.line ? ` (baris ${e.line})` : ''}`
+                : e instanceof Error
+                  ? e.message
+                  : String(e),
+            );
           }
         }
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [code, theme]);
+  }, [code]);
 
   if (error) {
     return (
@@ -212,18 +201,4 @@ export default function MermaidDiagram({
   );
 }
 
-function useThemeSafe(): 'light' | 'dark' {
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    const el = document.documentElement;
-    return el.dataset.theme === 'dark' ? 'dark' : 'light';
-  });
-  useEffect(() => {
-    const el = document.documentElement;
-    const update = () =>
-      setTheme((el.dataset.theme as 'light' | 'dark') ?? 'light');
-    const observer = new MutationObserver(update);
-    observer.observe(el, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => observer.disconnect();
-  }, []);
-  return theme;
-}
+

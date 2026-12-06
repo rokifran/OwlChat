@@ -165,7 +165,7 @@ export default function Markdown({ text, streaming = false }: { text: string; st
         const lang = codeLang;
         const body = (code as string[]).join('\n');
         if (lang === 'mermaid' && body.trim()) {
-          // Diagram dirender langsung (mermaid.js), bukan sebagai kode.
+          // Diagram dirender langsung (pele), bukan sebagai kode.
           blocks.push(<MermaidDiagram key={key} code={body} />);
         } else {
           blocks.push(<CodeBlock key={key} code={body} lang={lang} />);

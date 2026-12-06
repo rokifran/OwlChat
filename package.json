@@ -34,8 +34,8 @@
     "hono": "^4.10.7",
     "jszip": "3.10.2",
     "lucide-react": "^1.82.0",
-    "mermaid": "^12.3.0",
-    "pdfjs-dist": "^6.5.438"
+    "pdfjs-dist": "^6.5.438",
+    "pele": "^1.13.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
