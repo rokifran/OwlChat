@@ -18,6 +18,8 @@ export interface McpServer {
   name: string;
   command: string;
   credentials_json: string;
+  headers_json?: string;
+  remote?: boolean;
   enabled_count: number;
 }
 

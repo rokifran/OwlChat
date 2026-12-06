@@ -304,7 +304,7 @@ const id = {
 
   // Admin — MCP
   'mcp.thName': 'Nama',
-  'mcp.thCommand': 'Perintah (stdio)',
+  'mcp.thCommand': 'Perintah / URL',
   'mcp.thCred': 'Kredensial',
   'mcp.thUsers': 'User aktif',
   'mcp.thActions': 'Aksi',
@@ -313,7 +313,10 @@ const id = {
   'mcp.deleteAria': 'Hapus {name}',
   'mcp.empty': 'Belum ada MCP eksternal.',
   'mcp.phName': 'nama (mis. github)',
-  'mcp.phCommand': 'perintah, mis. npx -y @modelcontextprotocol/server-github',
+  'mcp.phCommand': 'perintah stdio, atau URL http(s):// untuk MCP remote',
+  'mcp.remote': 'remote',
+  'mcp.remoteTitle': 'Server remote — OwlChat connect via HTTP/SSE, bukan proses lokal',
+  'mcp.phHeaders': 'header JSON opsional, mis. {"X-MCP-Readonly": "true"}',
   'mcp.register': 'Daftarkan',
   'mcp.connTitle': 'Koneksi MCP aktif',
   'mcp.thConnUser': 'User',

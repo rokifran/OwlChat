@@ -132,6 +132,32 @@ to a custom Dockerfile (`RUN pip install --no-cache-dir jobspy-mcp==X.Y.Z`
 or `RUN pip install uv && uv tool install <pkg-mcp>==X.Y.Z`) if it must
 survive image rebuilds and self-updates.
 
+### Remote MCP (URL) — termasuk GitHub via container host
+
+Sejak T27, kolom perintah di dashboard admin menerima URL `http(s)://`:
+OwlChat connect langsung via Streamable HTTP (fallback SSE), tanpa proses
+lokal. Dua pola:
+
+1. **Remote publik** — mis. GitHub hosting resmi:
+   name `github`, command `https://api.githubcopilot.com/mcp/`, lalu admin
+   mendeklarasikan credential `Authorization` (user mengisi PAT masing-masing;
+   dikirim sebagai `Authorization: Bearer <pat>`). Toolset via header statis
+   `{"X-MCP-Toolsets": "repos,issues"}` (JSON headers di form) atau path
+   `/x/<toolset>`; read-only via `/readonly`.
+2. **MCP docker di host yang sama** — contoh GitHub MCP Server resmi:
+   ```
+   docker compose --profile mcp-github up -d
+   ```
+   Service `mcp-github` (ghcr.io/github/github-mcp-server, mode `http`)
+   hidup di jaringan compose internal (tidak ada port ke host). Daftarkan
+   di dashboard: command `http://mcp-github:8082`, credential `Authorization`
+   per user (PAT). Token tidak pernah dibake ke env container — satu
+   container melayani semua user dengan identitas masing-masing.
+
+Header statis admin diisi di form (JSON); kredensial user yang
+direferensikan `{KEY}` di header statis di-substitusi per request. Tidak ada
+install ke container owlchat yang diperlukan untuk kedua pola ini.
+
 ## Backup
 
 ```

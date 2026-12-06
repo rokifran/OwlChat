@@ -110,15 +110,26 @@ When you ask a question, the model may use built-in tools automatically:
 
 ## 6. MCP tools & credentials
 
-- **Admin** registers external MCP servers (stdio commands) in
+- **Admin** registers external MCP servers in
   **Pengaturan → Admin → MCP & Skill**, including any credential fields they
   need (mark them **wajib** so users can't activate the server before filling
-  them in). MCP commands run inside the production container, so the server
-  must be installed there first by the admin — manually via `docker exec
-  owlchat pip install …`, or pinned in a custom Dockerfile (see
-  `docker/README.md` → "External MCP servers"). The built-in Python tools
-  are always available. Commands like `npx …`/`uvx …` that download at
-  runtime will fail in the container.
+  them in). Two kinds of entry:
+  - **stdio command** — a local process spawned inside the production
+    container. The server must be installed there first by the admin —
+    manually via `docker exec owlchat pip install …`, or pinned in a custom
+    Dockerfile (see `docker/README.md` → "External MCP servers"). Commands
+    like `npx …`/`uvx …` that download at runtime will fail in the container.
+  - **remote URL** — an `http(s)://` endpoint: OwlChat connects directly via
+    Streamable HTTP (older SSE-only servers get a one-time fallback), with no
+    local process and nothing to install. Optional static headers (JSON) can
+    be set by the admin; a user credential referenced as `{KEY}` inside a
+    header is substituted per request (e.g. header
+    `Authorization: Bearer {GITHUB_PAT}`), and credentials not referenced
+    are sent as their own header. Hosted servers (e.g. GitHub's remote MCP
+    at `https://api.githubcopilot.com/mcp/`) and MCP containers on the same
+    Docker network (e.g. `http://mcp-github:8082` from the compose profile
+    in `docker/README.md`) both work this way.
+  The built-in Python tools are always available.
 
 ## 7. Skills
 

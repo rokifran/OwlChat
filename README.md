@@ -26,10 +26,12 @@ connecting a provider, creating family accounts, and everyday chat.
 - **Built-in MCP tools**: documents (PDF/DOCX), markdown, spreadsheets (XLSX),
   web search (SearXNG/Brave/Exa/Tavily/DuckDuckGo), page reading, diagrams, SVG,
   memory, code execution, skills.
-- **Custom MCP servers**: per-user activation; admin-configured stdio commands.
-  Install servers manually into the running container (`docker exec … pip
-  install …`) — see [docker/README.md](docker/README.md) → "External MCP
-  servers".
+- **Custom MCP servers**: per-user activation; admin-configured stdio commands
+  (installed manually into the running container, `docker exec … pip install …`)
+  **or remote URLs** — hosted MCP endpoints (e.g. GitHub's remote server) and
+  MCP containers on the same Docker network connect over Streamable HTTP/SSE
+  with per-user credentials sent as headers — see
+  [docker/README.md](docker/README.md) → "External MCP servers" & "Remote MCP".
 - **Skills**: reusable multi-file skill definitions linked to chats.
 - **File uploads**: per-user file storage, used as chat/tool context.
 - **Web search config**: stored in DB, keys encrypted, env is fallback only.

@@ -17,6 +17,7 @@ export function McpAdmin() {
   const [conns, setConns] = useState<McpConn[]>([]);
   const [name, setName] = useState('');
   const [command, setCommand] = useState('');
+  const [headers, setHeaders] = useState('');
   const [creds, setCreds] = useState<CredentialField[]>([]);
   const [editing, setEditing] = useState<number | null>(null);
   // Dialog konfirmasi hapus (pengganti confirm() native).
@@ -44,6 +45,7 @@ export function McpAdmin() {
   function resetForm() {
     setName('');
     setCommand('');
+    setHeaders('');
     setCreds([]);
     setEditing(null);
   }
@@ -52,6 +54,7 @@ export function McpAdmin() {
     setEditing(s.id);
     setName(s.name);
     setCommand(s.command);
+    setHeaders(s.headers_json && s.headers_json !== '{}' ? s.headers_json : '');
     try {
       setCreds(JSON.parse(s.credentials_json || '[]') as CredentialField[]);
     } catch {
@@ -62,10 +65,26 @@ export function McpAdmin() {
   async function add(e: React.FormEvent) {
     e.preventDefault();
     const url = editing ? `/api/admin/mcp/${editing}` : '/api/admin/mcp';
+    // Header statis hanya dikirim untuk remote (URL); JSON tidak valid →
+    // biarkan server yang menolak dengan pesan jelas.
+    const isRemote = /^https?:\/\//i.test(command.trim());
+    let parsedHeaders: unknown;
+    if (isRemote && headers.trim()) {
+      try {
+        parsedHeaders = JSON.parse(headers);
+      } catch {
+        parsedHeaders = headers.trim(); // bukan object → server balas 400
+      }
+    }
     const r = await fetch(url, {
       method: editing ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, command, credentials: creds }),
+      body: JSON.stringify({
+        name,
+        command,
+        credentials: creds,
+        ...(isRemote ? { headers: parsedHeaders ?? {} } : {}),
+      }),
     });
     if (r.ok) resetForm();
     void load();
@@ -106,7 +125,15 @@ export function McpAdmin() {
             return (
               <tr key={s.id}>
                 <td>{s.name}</td>
-                <td className="usage-mono">{s.command}</td>
+                <td className="usage-mono">
+                  {s.command}
+                  {s.remote && (
+                    <span className="usage-ok" title={t('mcp.remoteTitle')}>
+                      {' '}
+                      · {t('mcp.remote')}
+                    </span>
+                  )}
+                </td>
                 <td>{n > 0 ? t('mcp.fields', { n }) : '-'}</td>
                 <td>{s.enabled_count}</td>
                 <td className="usage-actions">
@@ -141,6 +168,17 @@ export function McpAdmin() {
           onChange={(e) => setCommand(e.target.value)}
           placeholder={t('mcp.phCommand')}
         />
+        {/^https?:\/\//i.test(command.trim()) && (
+          <input
+            value={headers}
+            onChange={(e) => setHeaders(e.target.value)}
+            placeholder={t('mcp.phHeaders')}
+            className="usage-mono"
+            spellCheck={false}
+            autoComplete="off"
+            aria-label={t('mcp.phHeaders')}
+          />
+        )}
         <button disabled={!name || !command}>{editing ? t('save') : t('mcp.register')}</button>
         {editing && (
           <button type="button" onClick={resetForm}>
