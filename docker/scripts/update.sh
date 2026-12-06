@@ -14,7 +14,20 @@ flock -n 9 || { echo "[owlchat-update] update sudah berjalan — skip"; exit 0; 
 
 # Backup dulu (pola runbook docker/README.md): DB wajib, file-best-effort.
 TS="$(date +%F-%H%M)"
-sqlite3 "$DATA/owlchat.db" ".backup '$DATA/backup-$TS.db'"
+# sqlite3 tidak selalu ter-install di host (Debian minimal). Fallback: CLI
+# sqlite3 → API python3 sqlite3 (stdlib, .backup() sama amannya saat live).
+if command -v sqlite3 >/dev/null 2>&1; then
+  sqlite3 "$DATA/owlchat.db" ".backup '$DATA/backup-$TS.db'"
+elif command -v python3 >/dev/null 2>&1; then
+  python3 - "$DATA/owlchat.db" "$DATA/backup-$TS.db" <<'PYEOF'
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.backup(sqlite3.connect(sys.argv[2]))
+print("[owlchat-update] backup DB via python3 sqlite3")
+PYEOF
+else
+  echo "[owlchat-update] WARNING: sqlite3 & python3 tidak ada — skip backup DB"
+fi
 tar czf "$DATA/files-$TS.tar.gz" -C "$DATA" files user-data 2>/dev/null || true
 
 # Selalu tag rilis terbaru — bukan main (main bisa tengah kerja).
