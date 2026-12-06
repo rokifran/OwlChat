@@ -110,16 +110,14 @@ When you ask a question, the model may use built-in tools automatically:
 
 ## 6. MCP tools & credentials
 
-- **Admin** registers external MCP servers (stdio commands, e.g.
-  `npx -y @modelcontextprotocol/server-github`) in
+- **Admin** registers external MCP servers (stdio commands) in
   **Pengaturan → Admin → MCP & Skill**, including any credential fields they
   need (mark them **wajib** so users can't activate the server before filling
-  them in).
-- **Users** activate them via the switch in **Pengaturan → Tool & Skill**.
-  If a server needs credentials, the **Kredensial** button opens the fill-in
-  form. Values are stored encrypted on the server and never shown again.
-- Connections can be reviewed by the admin in the **Koneksi MCP aktif** table
-  (status, tool count, last used).
+  them in). In the production image only commands baked into the image at
+  build time work (see `docker/Dockerfile`): the preinstalled `jobspy-mcp`
+  (job search across LinkedIn, Indeed, Glassdoor, etc.), the built-in Python
+  tools, and any server added via the pinned `uv tool` cache. Commands like
+  `npx …`/`uvx …` that download at runtime will fail in the container.
 
 ## 7. Skills
 
@@ -175,3 +173,4 @@ per browser; dark mode without flash on load.
 | MCP fails to connect          | Wrong stdio command or incomplete credentials. See the error column in the **Koneksi MCP aktif** table and fill in credentials via the **Kredensial** button.                                             |
 | Web search returns nothing    | The search engine needs a key that hasn't been filled in. Open **Admin → Mesin pencari**.                                                                                                                 |
 | Forgot admin password         | The password is stored hashed, not recoverable. No built-in reset CLI. Options: edit the `users` table in the DB manually, or delete `DATA_DIR` to start over (**wipes all data**).                        |
+| MCP fails to connect in production | The command isn't in the image. Bake it into `docker/Dockerfile` (pip/uv tool) and rebuild, then register it in the admin dashboard. See section 6.                                     |

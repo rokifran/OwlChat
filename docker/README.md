@@ -58,6 +58,19 @@ cd /opt/owlchat && git pull
 cd docker && docker compose up -d --build
 ```
 
+## External MCP servers
+
+MCP commands run inside the container, so anything that downloads at runtime
+(`npx …`, `uvx …`) fails. Only commands baked into the image at build time
+work. The image preinstalls `jobspy-mcp` (job search across LinkedIn, Indeed,
+Glassdoor, ZipRecruiter, Google, Bayt, Naukri, BDJobs) — register it in the
+admin dashboard with the plain command:
+```
+jobspy-mcp
+```
+To add another external MCP server, pin it in `docker/Dockerfile` (pip or
+`uv tool install <pkg>==X.Y.Z`), rebuild, then register the binary's command.
+
 ## Backup
 
 ```

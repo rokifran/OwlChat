@@ -25,13 +25,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
   && rm -rf /var/lib/apt/lists/*
 
 # Dependency Python MCP server (versi terkunci saat build — tidak ada unduhan runtime).
-RUN pip install --no-cache-dir mcp==1.30.0 pypdf pikepdf python-docx openpyxl httpx reportlab pdf2docx
+RUN pip install --no-cache-dir mcp==1.30.0 pypdf pikepdf python-docx openpyxl httpx reportlab pdf2docx \
+  jobspy-mcp==0.2.0
 
 WORKDIR /app
 ENV NODE_ENV=production DATA_DIR=/app/data PYTHON_BIN=python3
-
-WORKDIR /app
-ENV NODE_ENV=production DATA_DIR=/app/data
 
 # Dependensi Node produksi
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -43,10 +41,10 @@ COPY --from=build /app/dist-server ./dist-server
 COPY migrations ./migrations
 COPY python ./python
 
-# Cache uvx untuk MCP eksternal pinned (dibangun saat build, bukan runtime).
-# Contoh aktif setelah versi OpenFlowKit tersedia:
-#   RUN uv venv /opt/uvx && uv pip install --python /opt/uvx/bin openflowkit==X.Y.Z
-# Perintah MCP di dashboard lalu memakai: /opt/uvx/bin/openflowkit (tanpa jaringan).
+# MCP eksternal dibake saat build (tidak ada unduhan runtime). jobspy-mcp
+# (pip) terpasang di atas; MCP lain bisa lewat uv tool cache pinned:
+#   RUN pip install uv && uv tool install mcp-jobspy==X.Y.Z
+# Command di dashboard lalu memakai binary venv uv tool (tanpa unduhan runtime).
 
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
