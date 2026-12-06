@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { renderAsync, PeleError, type RenderOptions } from 'pele/lazy';
 import { TriangleAlert } from 'lucide-react';
+// pele mengukur teks via canvas: ctx.font = "16px var(--font-sans)" INVALID →
+// assignment diabaikan → ctx tetap font default canvas 10px → semua box 0.625×
+// terlalu kecil (regresi text overflow). Selalu pass font-family TER-RESOLVE.
+export function peleFonts(): { fontFamily: string; fontFamilyMono: string } {
+  const cs = getComputedStyle(document.documentElement);
+  return {
+    fontFamily: cs.getPropertyValue('--font-sans').trim() || 'sans-serif',
+    fontFamilyMono: cs.getPropertyValue('--font-mono').trim() || 'monospace',
+  };
+}
 
 // Default style flowchart ala OwlChat: soft, satu warna per jenis shape,
 // panah netral tegas. Diterapkan otomatis bila kode belum punya classDef.
@@ -152,8 +162,7 @@ export default function MermaidDiagram({
         try {
           const opts: RenderOptions = {
             idPrefix: `md-${idx++}-${i}`,
-            fontFamily: 'var(--font-sans)',
-            fontFamilyMono: 'var(--font-mono)',
+            ...peleFonts(),
           };
           const { svg } = await renderAsync(attempt.trim(), opts);
           if (ref.current) {
