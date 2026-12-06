@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { Hono } from 'hono';
 import db from '../lib/db.js';
 import { syncPrices } from '../lib/priceSync.js';
-import fs from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { hashPassword } from '../lib/auth.js';
 import { getAuthUser, requireAdmin, requireAuth } from './middleware.js';
@@ -236,27 +236,28 @@ let latestCache: { v: string | null; at: number } = { v: null, at: 0 };
 function fetchLatestTag(): Promise<string | null> {
   const remote =
     process.env.SELF_UPDATE_REMOTE ?? 'https://github.com/rokifran/owlchat.git';
-  const { promise, resolve } = Promise.withResolvers<string | null>();
-  execFile(
-    'git',
-    ['ls-remote', '--tags', remote, 'v*'],
-    { timeout: 10_000 },
-    (err, stdout) => {
-      if (err) return resolve(null);
-      const tags = stdout
-        .split('\n')
-        .map((l) => (l.trim().split(/\t/)[1] ?? '').replace(/^refs\/tags\//, ''))
-        .filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
-      // Sort numeric — string sort salah urut untuk v1.10.0 vs v1.9.0.
-      tags.sort((a, b) => {
-        const pa = a.slice(1).split('.').map(Number);
-        const pb = b.slice(1).split('.').map(Number);
-        return pa[0] - pb[0] || pa[1] - pb[1] || pa[2] - pb[2];
-      });
-      resolve(tags[tags.length - 1] ?? null);
-    },
-  );
-  return promise;
+  return new Promise<string | null>((resolve) => {
+    execFile(
+      'git',
+      ['ls-remote', '--tags', remote, 'v*'],
+      { timeout: 10_000 },
+      (err, stdout) => {
+        if (err) return resolve(null);
+        const tags = stdout
+          .split('\n')
+          .map((l) => (l.trim().split(/\t/)[1] ?? '').replace(/^refs\/tags\//, ''))
+          .filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
+        // Sort numeric — string sort salah urut untuk v1.10.0 vs v1.9.0.
+        tags.sort((a, b) => {
+          const pa = a.slice(1).split('.').map(Number);
+          const pb = b.slice(1).split('.').map(Number);
+          const n = (arr: number[], i: number) => arr[i] ?? 0;
+          return n(pa, 0) - n(pb, 0) || n(pa, 1) - n(pb, 1) || n(pa, 2) - n(pb, 2);
+        });
+        resolve(tags[tags.length - 1] ?? null);
+      },
+    );
+  });
 }
 
 admin.get('/version', async (c) => {
