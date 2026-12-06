@@ -235,7 +235,7 @@ let latestCache: { v: string | null; at: number } = { v: null, at: 0 };
 
 function fetchLatestTag(): Promise<string | null> {
   const remote =
-    process.env.SELF_UPDATE_REMOTE ?? 'https://github.com/rokifran/owlchat.git';
+    process.env.SELF_UPDATE_REMOTE ?? 'https://github.com/rokifran/OwlChat.git';
   return new Promise<string | null>((resolve) => {
     execFile(
       'git',

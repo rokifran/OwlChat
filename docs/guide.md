@@ -11,8 +11,8 @@ design decisions see [docs/WHY.md](WHY.md).
 ### Development
 
 ```bash
-git clone <repo-url> owlchat
-cd owlchat
+git clone <repo-url> OwlChat
+cd OwlChat
 pnpm install
 cp .env.example .env    # fill in AUTH_SECRET and ADMIN_PASSWORD
 pnpm dev                # API on :3000 + web build watch
@@ -113,11 +113,12 @@ When you ask a question, the model may use built-in tools automatically:
 - **Admin** registers external MCP servers (stdio commands) in
   **Pengaturan → Admin → MCP & Skill**, including any credential fields they
   need (mark them **wajib** so users can't activate the server before filling
-  them in). In the production image only commands baked into the image at
-  build time work (see `docker/Dockerfile`): the preinstalled `jobspy-mcp`
-  (job search across LinkedIn, Indeed, Glassdoor, etc.), the built-in Python
-  tools, and any server added via the pinned `uv tool` cache. Commands like
-  `npx …`/`uvx …` that download at runtime will fail in the container.
+  them in). MCP commands run inside the production container, so the server
+  must be installed there first by the admin — manually via `docker exec
+  owlchat pip install …`, or pinned in a custom Dockerfile (see
+  `docker/README.md` → "External MCP servers"). The built-in Python tools
+  are always available. Commands like `npx …`/`uvx …` that download at
+  runtime will fail in the container.
 
 ## 7. Skills
 
@@ -181,6 +182,6 @@ per browser; dark mode without flash on load.
 | MCP fails to connect          | Wrong stdio command or incomplete credentials. See the error column in the **Koneksi MCP aktif** table and fill in credentials via the **Kredensial** button.                                             |
 | Web search returns nothing    | The search engine needs a key that hasn't been filled in. Open **Admin → Mesin pencari**.                                                                                                                 |
 | Forgot admin password         | The password is stored hashed, not recoverable. No built-in reset CLI. Options: edit the `users` table in the DB manually, or delete `DATA_DIR` to start over (**wipes all data**).                        |
-| MCP fails to connect in production | The command isn't in the image. Bake it into `docker/Dockerfile` (pip/uv tool) and rebuild, then register it in the admin dashboard. See section 6.                                     |
-| Update button says "Cannot check the latest version" | The container cannot reach the release tags. Test: `docker exec owlchat git ls-remote --tags https://github.com/rokifran/owlchat.git 'v*'`. Check `SELF_UPDATE_REMOTE` if set. |
+| MCP fails to connect in production | The command isn't installed inside the container. Install it manually (`docker exec -it owlchat pip install --no-cache-dir <pkg>==X.Y.Z`) and register it in the admin dashboard. See section 6.                                     |
+| Update button says "Cannot check the latest version" | The container cannot reach the release tags. Test: `docker exec owlchat git ls-remote --tags https://github.com/rokifran/OwlChat.git 'v*'`. Check `SELF_UPDATE_REMOTE` if set. |
 | Update button clicked, "Updating…" for ages, no result | The host updater failed or the path unit is misconfigured. `journalctl -u owlchat-update.service -n 50 --no-pager` on the host shows why. Full checklist: [docker/README.md](../docker/README.md) → "Update". |

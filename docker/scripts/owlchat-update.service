@@ -6,5 +6,5 @@ Description=OwlChat self-update (backup, checkout tag terbaru, rebuild)
 
 [Service]
 Type=oneshot
-ExecStart=/opt/owlchat/docker/scripts/update.sh
+ExecStart=/opt/OwlChat/docker/scripts/update.sh
 TimeoutStartSec=1800

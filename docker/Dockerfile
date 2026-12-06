@@ -25,8 +25,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
   && rm -rf /var/lib/apt/lists/*
 
 # Dependency Python MCP server (versi terkunci saat build — tidak ada unduhan runtime).
-RUN pip install --no-cache-dir mcp==1.30.0 pypdf pikepdf python-docx openpyxl httpx reportlab pdf2docx \
-  jobspy-mcp==0.2.0
+RUN pip install --no-cache-dir mcp==1.30.0 pypdf pikepdf python-docx openpyxl httpx reportlab pdf2docx
 
 WORKDIR /app
 ENV NODE_ENV=production DATA_DIR=/app/data PYTHON_BIN=python3
@@ -41,10 +40,12 @@ COPY --from=build /app/dist-server ./dist-server
 COPY migrations ./migrations
 COPY python ./python
 
-# MCP eksternal dibake saat build (tidak ada unduhan runtime). jobspy-mcp
-# (pip) terpasang di atas; MCP lain bisa lewat uv tool cache pinned:
-#   RUN pip install uv && uv tool install mcp-jobspy==X.Y.Z
-# Command di dashboard lalu memakai binary venv uv tool (tanpa unduhan runtime).
+# MCP eksternal TIDAK dibake — di-install manual ke container oleh admin
+# (lihat docker/README.md → "External MCP servers"). Pola pin versi agar
+# tidak ada unduhan runtime:
+#   RUN pip install --no-cache-dir jobspy-mcp==X.Y.Z
+#   RUN pip install uv && uv tool install <pkg-mcp>==X.Y.Z
+# Command di dashboard lalu memakai binary hasil install.
 
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \

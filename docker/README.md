@@ -17,9 +17,9 @@ down so future-me doesn't have to remember.
    sudo mkswap /swapfile && sudo swapon /swapfile
    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
    ```
-2. Clone the repo to `/opt/owlchat`, copy the env file:
+2. Clone the repo to `/opt/OwlChat`, copy the env file:
    ```
-   cd /opt/owlchat/docker
+   cd /opt/OwlChat/docker
    cp .env.example .env && nano .env   # fill AUTH_SECRET, ADMIN_PASSWORD, ROUTER_API_KEY
    ```
 3. Start:
@@ -43,9 +43,11 @@ down so future-me doesn't have to remember.
    sudo cp docker/scripts/owlchat-update.path docker/scripts/owlchat-update.service /etc/systemd/system/
    sudo systemctl daemon-reload && sudo systemctl enable --now owlchat-update.path
    ```
-   (repo is at `/opt/owlchat` here; the path is case-sensitive — if your
-   clone is `/opt/OwlChat` or elsewhere, fix `PathExists` in the `.path` unit
-   AND `ExecStart` in the `.service` unit, then `daemon-reload` +
+   (repo is at `/opt/OwlChat` here — a plain `git clone
+   https://github.com/rokifran/OwlChat.git` lands in a folder named
+   `OwlChat`; the path is case-sensitive — if your clone is `/opt/owlchat`
+   or elsewhere, fix `PathExists` in the `.path` unit AND `ExecStart` in
+   the `.service` unit, then `daemon-reload` +
    `restart owlchat-update.path`. Verify with
    `systemctl show owlchat-update.path -p Paths`.)
 ## Update
@@ -114,15 +116,21 @@ cd docker && docker compose up -d --build
 ## External MCP servers
 
 MCP commands run inside the container, so anything that downloads at runtime
-(`npx …`, `uvx …`) fails. Only commands baked into the image at build time
-work. The image preinstalls `jobspy-mcp` (job search across LinkedIn, Indeed,
-Glassdoor, ZipRecruiter, Google, Bayt, Naukri, BDJobs) — register it in the
-admin dashboard with the plain command:
+(`npx …`, `uvx …`) fails — only commands already installed inside the
+container work. Nothing is preinstalled; the admin installs the servers they
+actually need, manually, while the container is running:
+
+```bash
+docker exec -it owlchat pip install --no-cache-dir jobspy-mcp==0.2.0
 ```
-jobspy-mcp
-```
-To add another external MCP server, pin it in `docker/Dockerfile` (pip or
-`uv tool install <pkg>==X.Y.Z`), rebuild, then register the binary's command.
+
+Then register the binary's plain command (`jobspy-mcp`) in the admin
+dashboard like any other server. For an npm-based server, install its
+package globally first (`docker exec -it owlchat npm install -g <pkg>`;
+Node 22 ships in the image), then register its binary. Add the same install
+to a custom Dockerfile (`RUN pip install --no-cache-dir jobspy-mcp==X.Y.Z`
+or `RUN pip install uv && uv tool install <pkg-mcp>==X.Y.Z`) if it must
+survive image rebuilds and self-updates.
 
 ## Backup
 
@@ -157,4 +165,4 @@ Providers expire or revoke keys eventually. When that day comes:
 | SEARXNG_URL | — | https://search.example.com | Fallback env; primary config in Admin Dashboard → Web search engines |
 | DATA_DIR | — | ./data | SQLite + uploads |
 | ADMIN_USERNAME | — | admin | |
-| SELF_UPDATE_REMOTE | — | https://github.com/rokifran/owlchat.git | Git URL for the version check (`git ls-remote --tags`) |
+| SELF_UPDATE_REMOTE | — | https://github.com/rokifran/OwlChat.git | Git URL for the version check (`git ls-remote --tags`) |
