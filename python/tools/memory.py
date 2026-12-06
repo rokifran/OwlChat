@@ -1,95 +1,164 @@
-"""Tool `simpan_memori` & `ingat` — memori jangka panjang user (SQLite + FTS5).
+"""Tool `simpan_memori` & `ingat` — memori jangka panjang user (markdown + FTS5 index).
 
-Memori HANYA tersimpan saat model memanggil `simpan_memori` — tidak ada
-pemindaian otomatis setiap pesan. DB per user: <data_dir>/memori.db,
-diisolasi lewat injeksi `data_dir` dari Node (mcpRunner.callUserTool),
-bukan di folder files user supaya DB tidak muncul di panel pratinjau.
+Source of truth: satu file markdown per fakta di <data_dir>/memori/
+(``<id>-<slug>.md``, YAML frontmatter + body). LLM/frontend tak menyadari
+format; index SQLite FTS5 di <data_dir>/memori/index.db hanyalah cache derived
+yang boleh stale — file selalu menang, dan index dibangun ulang saat proses
+start. Isolasi per user lewat injeksi `data_dir` dari Node (mcpRunner).
 
 Recall = BM25 (FTS5 trigram, substring match ≥3 char, cover CJK/Thai).
-Query < 3 karakter → FTS tak punya hasil, jadi LIKE fallback yang balik.
-Sinonim multibahasa ditangani LLM lewat kolom `tags`, bukan stemming/embedding.
+Query < 3 karakter atau index tak tersedia → scan langsung file .md dari
+filesystem (fail-open). Sinonim multibahasa ditangani LLM lewat frontmatter
+`tags`, bukan stemming/embedding.
 """
 from __future__ import annotations
-
+import datetime as _dt
+import sys
 import json
+import os
 import re
 import sqlite3
+import unicodedata
 from pathlib import Path
 
 from mcp.types import Tool
 
 KINDS = ("fakta", "preferensi", "keputusan", "insight")
 
-# Skema + trigger sync external-content FTS table (duplikat: versi tanpa FTS5
-# untuk SQLite lama yang tak punya tokenizer trigram).
+MAX_CONTENT = 20_000  # batas satu fakta; LLM tak boleh numpuk folder dengan blob
+
+# Index derived: virtual table murni (tanpa external-content) — rowid eksplisit
+# = id fakta, sync manual per-baris. Boleh dihapus kapan saja; dibangun ulang
+# dari folder saat proses start.
 SCHEMA_FTS = """
-CREATE TABLE IF NOT EXISTS memories(
-  id INTEGER PRIMARY KEY,
-  created_at TEXT DEFAULT (datetime('now')),
-  kind TEXT NOT NULL,
-  content TEXT NOT NULL,
-  entities TEXT DEFAULT '',
-  tags TEXT DEFAULT ''
-);
 CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(
-  content, entities, tags, content='memories', content_rowid='id',
+  content, entities, tags, kind UNINDEXED, created_at UNINDEXED,
   tokenize='trigram'
 );
-CREATE TRIGGER IF NOT EXISTS memories_ai AFTER INSERT ON memories BEGIN
-  INSERT INTO memories_fts(rowid, content, entities, tags)
-  VALUES (new.id, new.content, new.entities, new.tags);
-END;
-CREATE TRIGGER IF NOT EXISTS memories_ad AFTER DELETE ON memories BEGIN
-  INSERT INTO memories_fts(memories_fts, rowid, content, entities, tags)
-  VALUES ('delete', old.id, old.content, old.entities, old.tags);
-END;
-CREATE TRIGGER IF NOT EXISTS memories_au AFTER UPDATE ON memories BEGIN
-  INSERT INTO memories_fts(memories_fts, rowid, content, entities, tags)
-  VALUES ('delete', old.id, old.content, old.entities, old.tags);
-  INSERT INTO memories_fts(rowid, content, entities, tags)
-  VALUES (new.id, new.content, new.entities, new.tags);
-END;
-"""
-SCHEMA_LIKE = """
-CREATE TABLE IF NOT EXISTS memories(
-  id INTEGER PRIMARY KEY,
-  created_at TEXT DEFAULT (datetime('now')),
-  kind TEXT NOT NULL,
-  content TEXT NOT NULL,
-  entities TEXT DEFAULT '',
-  tags TEXT DEFAULT ''
-);
 """
 
+FM_KEYS = ("id", "created_at", "kind", "entities", "tags")
 
-def _connect(args: dict) -> tuple[sqlite3.Connection, bool]:
+
+def _parse_frontmatter(text: str) -> tuple[dict, str]:
+    """Parse frontmatter yang ditulis sendiri (key per baris, `key: value`).
+
+    Return (meta, content) — meta {} bila format tidak sesuai; content = body
+    setelah `---` penutup, di-strip.
+    """
+    if not text.startswith("---"):
+        return {}, text.strip()
+    try:
+        end = text.index("\n---", 3) + 1
+    except ValueError:
+        return {}, text.strip()
+    meta: dict = {}
+    for line in text[3:end].splitlines():
+        m = re.match(r"^(\w+):\s*(.*)$", line.strip())
+        if m and m.group(1) in FM_KEYS:
+            meta[m.group(1)] = m.group(2).strip()
+    return meta, text[end + 4:].strip()
+
+
+def _md_path(folder: str | Path, mid: int, content: str) -> Path:
+    """Filename `<id>-<slug>.md` di folder memori — slug dari content
+    (NFKD→ascii→alnum)."""
+    norm = unicodedata.normalize("NFKD", content).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", norm.lower()).strip("-")[:40].strip("-")
+    if not slug:
+        slug = "fakta"
+    return Path(folder) / f"{mid}-{slug}.md"
+
+
+def _connect(args: dict) -> tuple[Path, bool]:
+    """Siapkan folder memori + index FTS5. Return (folder_memori, fts_ok).
+
+    fts_ok False (SQLite tanpa trigram) → recall & sync index di-skip, recall
+    scan file .md langsung. Index dibangun ulang di sini: file menang atas
+    index (fail-open, konsisten).
+    """
     d = args.get("data_dir") or args.get("cwd")
     if not d:
         raise ValueError("data_dir tidak tersedia (Node harus menyuntik folder data user)")
-    p = Path(d) / "memori.db"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(p)
+    folder = Path(d) / "memori"
+    folder.mkdir(parents=True, exist_ok=True)
     fts_ok = True
     try:
-        conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS _fts_probe USING fts5(x, tokenize='trigram')")
-        conn.execute("DROP TABLE IF EXISTS _fts_probe")
-        conn.executescript(SCHEMA_FTS)
-        # DB lama (dibuat tanpa FTS5) yang dibuka di SQLite baru: backfill index.
-        conn.execute("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild')")
-    except sqlite3.OperationalError:
-        # ponytail: SQLite <3.34 (tanpa trigram) → recall LIKE saja; naikkan
+        conn = sqlite3.connect(folder / "index.db")
+        try:
+            conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS _fts_probe USING fts5(x, tokenize='trigram')")
+            conn.execute("DROP TABLE IF EXISTS _fts_probe")
+            conn.executescript(SCHEMA_FTS)
+        finally:
+            conn.close()
+        _rebuild_index(folder)
+    except sqlite3.Error:
+        # ponytail: SQLite <3.34 (tanpa trigram) → recall scan file saja; naikkan
         # minversi/embedding saat user komplain recall.
-        conn.executescript(SCHEMA_LIKE)
         fts_ok = False
-    return conn, fts_ok
+    return folder, fts_ok
 
 
-def _row(r) -> dict:
-    return {"id": r[0], "created_at": r[1], "kind": r[2], "content": r[3],
-            "entities": r[4], "tags": r[5]}
+def _read_fact(path: Path) -> dict | None:
+    """Satu file .md → row {id, created_at, kind, content, entities, tags}."""
+    try:
+        meta, content = _parse_frontmatter(path.read_text(encoding="utf-8"))
+    except OSError:
+        return None
+    try:
+        mid = int(meta.get("id", ""))
+    except ValueError:
+        return None
+    if not content:
+        return None
+    return {"id": mid, "created_at": meta.get("created_at", ""),
+            "kind": meta.get("kind", "fakta"), "content": content,
+            "entities": meta.get("entities", ""), "tags": meta.get("tags", "")}
 
 
-MAX_CONTENT = 20_000  # batas satu fakta; LLM tak boleh numpuk DB dengan blob
+def _scan_files(folder: Path, q: str, kind, limit: int) -> list[dict]:
+    """Fallback & daftar: baca folder .md langsung, filter, urut id DESC."""
+    rows = [r for r in (_read_fact(p) for p in folder.glob("*.md")) if r]
+    if kind:
+        rows = [r for r in rows if r["kind"] == kind]
+    if q:
+        ql = q.lower()
+        rows = [r for r in rows if ql in r["content"].lower()
+                or ql in r["entities"].lower() or ql in r["tags"].lower()]
+    rows.sort(key=lambda r: r["id"], reverse=True)
+    return rows[:limit]
+
+
+def _sync_index(conn: sqlite3.Connection, mid: int, kind: str, entities: str, tags: str, content: str) -> None:
+    conn.execute("DELETE FROM memories_fts WHERE rowid = ?", (mid,))
+    conn.execute("INSERT INTO memories_fts(rowid, kind, content, entities, tags) VALUES (?, ?, ?, ?, ?)",
+                 (mid, kind, content, entities, tags))
+    conn.commit()
+
+
+def _rebuild_index(folder: Path) -> None:
+    """Rebuild penuh dari folder .md — dipanggil saat proses start."""
+    files = sorted(folder.glob("*.md"))
+    conn = sqlite3.connect(folder / "index.db")
+    try:
+        conn.executescript(SCHEMA_FTS)
+        n = conn.execute("SELECT COUNT(*) FROM memories_fts").fetchone()[0]
+        if n == len(files):
+            return  # index sudah match jumlah file → skip (hemat startup)
+        conn.execute("DELETE FROM memories_fts")
+        for p in files:
+            row = _read_fact(p)
+            if row:
+                conn.execute(
+                    "INSERT INTO memories_fts(rowid, kind, content, entities, tags) VALUES (?, ?, ?, ?, ?)",
+                    (row["id"], row["kind"], row["content"], row["entities"], row["tags"]))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _row(r: dict) -> dict:
+    return {k: r[k] for k in ("id", "created_at", "kind", "content", "entities", "tags")}
 
 
 def _limit(args: dict, default: int, cap: int) -> int:
@@ -105,104 +174,109 @@ def _limit(args: dict, default: int, cap: int) -> int:
 
 def handle_memory(args: dict) -> str:
     op = args.get("op", "simpan")
-    conn, _fts = _connect(args)
-    try:
-        if op == "simpan":
-            content = (args.get("content") or "").strip()
-            if not content:
-                raise ValueError("content kosong")
-            kind = args.get("kind") or "fakta"
-            if kind not in KINDS:
-                raise ValueError(f"kind harus salah satu dari: {', '.join(KINDS)}")
-            entities = (args.get("entities") or "").strip()
-            tags = (args.get("tags") or "").strip()
-            if len(content) > MAX_CONTENT:
-                raise ValueError(f"content terlalu panjang (maks {MAX_CONTENT} karakter)")
-            dup = conn.execute("SELECT id FROM memories WHERE content = ?", (content,)).fetchone()
-            if dup:
-                return json.dumps({"hasil": "sudah ada", "id": dup[0],
+    folder, fts_ok = _connect(args)
+    if op == "simpan":
+        content = (args.get("content") or "").strip()
+        if not content:
+            raise ValueError("content kosong")
+        kind = args.get("kind") or "fakta"
+        if kind not in KINDS:
+            raise ValueError(f"kind harus salah satu dari: {', '.join(KINDS)}")
+        entities = (args.get("entities") or "").strip()
+        tags = (args.get("tags") or "").strip()
+        if len(content) > MAX_CONTENT:
+            raise ValueError(f"content terlalu panjang (maks {MAX_CONTENT} karakter)")
+        existing = [r for r in (_read_fact(p) for p in folder.glob("*.md")) if r]
+        for row in existing:
+            if row["content"] == content:
+                return json.dumps({"hasil": "sudah ada", "id": row["id"],
                                    "catatan": "fakta identik sudah tersimpan, tidak ditulis ulang"})
-            cur = conn.execute(
-                "INSERT INTO memories(kind, content, entities, tags) VALUES (?, ?, ?, ?)",
-                (kind, content, entities, tags))
-            conn.commit()
-            return json.dumps({"hasil": "tersimpan", "id": cur.lastrowid})
-        if op == "hapus":
-            mid = args.get("id")
-            if isinstance(mid, bool) or not isinstance(mid, int):
-                raise ValueError("id wajib diisi untuk op hapus")
-            n = conn.execute("DELETE FROM memories WHERE id = ?", (mid,)).rowcount
-            conn.commit()
-            return json.dumps({"hasil": "terhapus" if n else "tidak ditemukan", "id": mid})
-        if op == "daftar":
-            limit = _limit(args, 20, 100)
-            rows = conn.execute(
-                "SELECT id, created_at, kind, content FROM memories ORDER BY id DESC LIMIT ?",
-                (limit,)).fetchall()
-            return json.dumps([{"id": r[0], "created_at": r[1], "kind": r[2], "content": r[3]}
-                               for r in rows], ensure_ascii=False)
-        raise ValueError(f"Operasi tidak dikenal: {op}")
-    finally:
-        conn.close()
+        mid = max((r["id"] for r in existing), default=0) + 1
+        created = _dt.datetime.now().isoformat(timespec="seconds")
+        tmp = folder / f".tmp-{mid}.md"
+        tmp.write_text(
+            f"---\nid: {mid}\ncreated_at: {created}\nkind: {kind}\n"
+            f"entities: {entities}\ntags: {tags}\n---\n{content}\n", encoding="utf-8")
+        os.replace(tmp, _md_path(folder, mid, content))
+        if fts_ok:  # fail-open: index gagal → fakta tetap aman di file
+            try:
+                conn = sqlite3.connect(folder / "index.db")
+                try:
+                    _sync_index(conn, mid, kind, entities, tags, content)
+                finally:
+                    conn.close()
+            except sqlite3.Error as e:
+                print(f"[memory] warning: sync index gagal (fakta tetap tersimpan): {e}", file=sys.stderr)
+        return json.dumps({"hasil": "tersimpan", "id": mid})
+    if op == "hapus":
+        mid = args.get("id")
+        if isinstance(mid, bool) or not isinstance(mid, int):
+            raise ValueError("id wajib diisi untuk op hapus")
+        target = list(folder.glob(f"{mid}-*.md"))
+        if target:
+            target[0].unlink()
+            if fts_ok:
+                try:
+                    conn = sqlite3.connect(folder / "index.db")
+                    try:
+                        conn.execute("DELETE FROM memories_fts WHERE rowid = ?", (mid,))
+                        conn.commit()
+                    finally:
+                        conn.close()
+                except sqlite3.Error:
+                    pass
+            return json.dumps({"hasil": "terhapus", "id": mid})
+        return json.dumps({"hasil": "tidak ditemukan", "id": mid})
+    if op == "daftar":
+        limit = _limit(args, 20, 100)
+        rows = _scan_files(folder, "", None, limit)
+        return json.dumps([{"id": r["id"], "created_at": r["created_at"],
+                            "kind": r["kind"], "content": r["content"]} for r in rows],
+                          ensure_ascii=False)
+    raise ValueError(f"Operasi tidak dikenal: {op}")
 
 
 def handle_recall(args: dict) -> str:
     q = (args.get("query") or "").strip()
     kind = args.get("kind")
     limit = _limit(args, 10, 50)
-    conn, fts = _connect(args)
-    try:
-        if q:
-            rows = (_fts_search(conn, fts, q, kind, limit)
-                    or _like_search(conn, q, kind, limit))
-        else:
-            rows = _like_search(conn, "", kind, limit)
-    finally:
-        conn.close()
+    folder, fts_ok = _connect(args)
+    rows: list[dict] = []
+    if q and fts_ok:
+        rows = _fts_search(folder, q, kind, limit) or _scan_files(folder, q, kind, limit)
+    else:
+        rows = _scan_files(folder, q, kind, limit)
     return json.dumps([_row(r) for r in rows], ensure_ascii=False)
 
 
-def _fts_search(conn, fts: bool, q: str, kind, limit: int) -> list:
-    if not fts:
-        return []
+def _fts_search(folder: Path, q: str, kind, limit: int) -> list[dict]:
     # Term per kata + OR: "kopi favorit" harus kena memori yang hanya berisi
     # "kopi" — phrase utuh kontigu terlalu ketat untuk recall percakapan.
-    # Term ≥3 char via FTS; term lebih pendek tak bisa trigram — LIKE fallback
-    # (`_like_search` dipanggil caller bila FTS kosong) yang menutupinya.
+    # Term ≥3 char via FTS; term lebih pendek tak bisa trigram — scan fallback
+    # (`_scan_files` dipanggil caller bila FTS kosong) yang menutupinya.
     exprs = ['"' + t.replace('"', '""') + '"'
              for t in re.findall(r"\w+", q) if len(t) >= 3]
     if not exprs:
         return []
     match = " OR ".join(exprs)
-    sql = ("SELECT m.id, m.created_at, m.kind, m.content, m.entities, m.tags "
-           "FROM memories_fts f JOIN memories m ON m.id = f.rowid "
-           "WHERE memories_fts MATCH ?")
+    sql = ("SELECT rowid, created_at, kind, content, entities, tags "
+           "FROM memories_fts WHERE memories_fts MATCH ?")
     params: list = [match]
     if kind:
-        sql += " AND m.kind = ?"
+        sql += " AND kind = ?"
         params.append(kind)
-    sql += " ORDER BY bm25(memories_fts), m.id DESC LIMIT ?"
+    sql += " ORDER BY bm25(memories_fts), rowid DESC LIMIT ?"
     params.append(limit)
-    return conn.execute(sql, params).fetchall()
+    conn = sqlite3.connect(folder / "index.db")
+    try:
+        hits = conn.execute(sql, params).fetchall()
+    except sqlite3.Error:  # index rusak/mismatch → scan fallback
+        return []
+    finally:
+        conn.close()
+    return [{"id": h[0], "created_at": h[1], "kind": h[2], "content": h[3],
+             "entities": h[4], "tags": h[5]} for h in hits]
 
-
-def _like_search(conn, q: str, kind, limit: int) -> list:
-    sql = "SELECT id, created_at, kind, content, entities, tags FROM memories"
-    params: list = []
-    if q:
-        esc = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        sql += " WHERE (content LIKE ? ESCAPE '\\' OR entities LIKE ? ESCAPE '\\' OR tags LIKE ? ESCAPE '\\')"
-        like = f"%{esc}%"
-        params = [like, like, like]
-        if kind:
-            sql += " AND kind = ?"
-            params.append(kind)
-    elif kind:
-        sql += " WHERE kind = ?"
-        params.append(kind)
-    sql += " ORDER BY id DESC LIMIT ?"
-    params.append(limit)
-    return conn.execute(sql, params).fetchall()
 
 
 MEMORY_TOOL = Tool(
