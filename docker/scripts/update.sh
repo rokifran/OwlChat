@@ -31,12 +31,25 @@ fi
 tar czf "$DATA/files-$TS.tar.gz" -C "$DATA" files user-data 2>/dev/null || true
 
 # Selalu tag rilis terbaru — bukan main (main bisa tengah kerja).
-git fetch --tags origin
-TAG="$(git describe --tags --abbrev=0 --match 'v*')"
+# PILIH tag dari ls-remote (sumber sama dengan GET /version — konsisten
+# dengan UI), BUKAN `git describe`: describe mengembalikan tag ter-dekat
+# yang MENJANGKAU HEAD — setelah checkout tag lama (detached HEAD), tag
+# baru di main tidak menjangkau HEAD → describe selalu kembali ke tag
+# lama yang sama → update macet di versi lama selamanya.
+TAG="$(git ls-remote --tags origin 'v*' \
+  | grep -v '\^{}$' \
+  | awk '{sub("refs/tags/","",$2); print $2}' \
+  | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+  | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)"
+if [ -z "$TAG" ]; then
+  echo "[owlchat-update] ERROR: tidak ada tag v* di remote" >&2
+  exit 1
+fi
 case "$TAG" in
   *-*) echo "[owlchat-update] WARNING: $TAG pre-release" ;;
 esac
 echo "[owlchat-update] update ke $TAG"
+git fetch origin tag "$TAG"
 git checkout "$TAG"
 
 cd docker && docker compose up -d --build
