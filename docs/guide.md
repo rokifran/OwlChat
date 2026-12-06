@@ -120,7 +120,7 @@ When you ask a question, the model may use built-in tools automatically:
   |---|---|---|
   | Remote URL | `https://api.githubcopilot.com/mcp/` | ✅ |
   | Docker container on the host | `http://mcp-github:8082` | ✅ |
-  | uvx / npx | `uvx mcp-server-fetch` | ⚠️ dev machine only (`pnpm dev`) |
+  | uvx / npx | `uvx mcp-server-fetch` | ✅ (both launchers ship in the image) |
   | Local binary | `jobspy-mcp` | ✅ after installing it first |
 
   - **remote URL** — an `http(s)://` endpoint: OwlChat connects directly via
@@ -132,10 +132,11 @@ When you ask a question, the model may use built-in tools automatically:
     are sent as their own header. Read-only via `/readonly` path or the
     `{"X-MCP-Readonly": "true"}` header.
   - **stdio command (uvx / npx)** — spawns a local process that downloads
-    its package at runtime (`uvx mcp-server-fetch`,
-    `npx -y @modelcontextprotocol/server-everything`). Convenient on a dev
-    machine; **fails in the production container**, which has no network
-    downloads baked in — use a local binary or a remote URL there.
+    its package from the registry on first connect (`uvx mcp-server-fetch`,
+    `npx -y @modelcontextprotocol/server-everything`). Works in production
+    too — both launchers ship in the image — but the cache is lost on
+    container recreate and the first request waits for the download; prefer
+    a pinned install for servers you rely on.
   - **stdio command (local binary)** — a plain command already installed
     inside the production container:
     `docker exec -it owlchat pip install --no-cache-dir <pkg>==X.Y.Z`

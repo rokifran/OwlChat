@@ -29,9 +29,10 @@ connecting a provider, creating family accounts, and everyday chat.
 - **Custom MCP servers**: per-user activation; the admin dashboard accepts
   remote URLs (hosted MCP endpoints and MCP containers on the same Docker
   network, over Streamable HTTP/SSE), local binaries installed into the
-  running container (`docker exec … pip/npm install …`), and stdio launchers
-  like `uvx`/`npx` on a dev machine — per-user credentials flow as env vars
-  (stdio) or request headers (remote). Full runbook:
+  running container (`docker exec … pip/npm install …`), and registry
+  launchers (`npx`, `uvx` — both in the image) that fetch the package on
+  first connect — per-user credentials flow as env vars (stdio) or request
+  headers (remote). Full runbook:
   [docker/README.md](docker/README.md) → "External MCP servers".
 - **Skills**: reusable multi-file skill definitions linked to chats.
 - **File uploads**: per-user file storage, used as chat/tool context.

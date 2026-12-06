@@ -118,12 +118,12 @@ cd docker && docker compose up -d --build
 The admin dashboard's **Command / URL** field accepts four kinds of MCP
 server. Pick the row that matches where the server lives:
 
-| Kind | Command field example | Runs where | Downloads at runtime |
+| Kind | Command field example | Runs where | Package downloads |
 |---|---|---|---|
 | Remote URL | `https://api.githubcopilot.com/mcp/` | Another host (HTTP) | n/a — nothing installed |
 | Docker container | `http://mcp-github:8082` | Host compose network | n/a — image pulled by compose |
-| uvx / npx (dev only) | `uvx mcp-server-fetch` | Inside the owlchat container | **fails in production** |
-| Local binary | `jobspy-mcp` | Inside the owlchat container | must be installed first |
+| uvx / npx | `uvx mcp-server-fetch` | Inside the owlchat container | at first connect (needs the launcher) |
+| Local binary | `jobspy-mcp` | Inside the owlchat container | at install time |
 
 ### 1. Remote MCP (URL) — hosted or container
 
@@ -157,20 +157,22 @@ docker compose --profile mcp-github up -d
 
 Nothing is installed inside the owlchat container for either pattern.
 
-### 2. uvx / npx — development machine only
+### 2. uvx / npx — downloads at first connect
 
-On a dev machine (`pnpm dev`), `uvx` and `npx` work as-is — register:
+Both `npx` (Node 22) and `uvx` ship in the image. They fetch the server
+package from the registry on first connect and cache it inside the container:
 
-- `uvx mcp-server-fetch` (Python; downloads the package on first run)
+- `uvx mcp-server-fetch` (Python)
 - `npx -y @modelcontextprotocol/server-everything` (Node; `-y` skips the
   install prompt)
 - with arguments: `uvx some-mcp-server --flag value`
 - with env vars: server row **env JSON** (admin), e.g.
   `{"SOME_API_KEY": "..."}`; per-user credentials can override the same keys.
 
-This **fails in the production container**: `npx`/`uvx` download at runtime
-and the container has no such packages baked in. Production uses one of the
-two patterns below.
+The registry must be reachable from the container, and the cache is lost on
+container recreate (the next connect re-downloads). For servers you rely on,
+prefer pattern 3 (pinned install) — no network at connect time and no
+first-request delay.
 
 ### 3. Local binary — install into the running container
 
