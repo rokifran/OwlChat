@@ -169,4 +169,23 @@ chats.delete('/messages/:id', (c) => {
   return c.json({ ok: true });
 });
 
+// Ubah isi pesan (milik user itu) — dipakai Edit pesan user (T10 #4).
+// Frontend membuang pesan setelahnya via DELETE /messages/:id di atas.
+chats.patch('/messages/:id', async (c) => {
+  const msg = db
+    .prepare(
+      `SELECT m.id FROM messages m JOIN chats c ON c.id = m.chat_id
+       WHERE m.id = ? AND c.user_id = ?`
+    )
+    .get(Number(c.req.param('id')), c.get('user').id) as { id: number } | undefined;
+  if (!msg) return c.json({ error: 'Tidak ditemukan' }, 404);
+  const body = await c.req.json<{ content?: string }>().catch(() => null);
+  if (!body?.content?.trim()) return c.json({ error: 'Content wajib diisi' }, 400);
+  db.prepare('UPDATE messages SET content = ? WHERE id = ?').run(
+    body.content.trim(),
+    msg.id
+  );
+  return c.json({ ok: true });
+});
+
 export default chats;

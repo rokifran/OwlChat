@@ -126,6 +126,8 @@ const id = {
   'msg.copy': 'Salin',
   'msg.copied': 'Tersalin',
   'msg.regenerate': 'Regenerasi',
+  'msg.editSave': 'Simpan & kirim ulang',
+  'msg.editCancel': 'Batal',
   'think.thinking': 'berpikir',
   'think.working': 'sedang bekerja',
 

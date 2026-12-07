@@ -91,6 +91,8 @@ interface ChatState {
   send: (content: string) => Promise<void>;
   /** Regenerasi jawaban asisten terakhir (T10 #3). */
   regenerate: () => Promise<void>;
+  /** Edit pesan user & kirim ulang (T10 #4). */
+  editAndResend: (messageId: number, newContent: string) => Promise<void>;
   stopStream: (chatId?: number) => void;
 }
 
@@ -582,6 +584,40 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       true
     );
   }, [messages, submitTurn]);
+
+  // Edit pesan user & kirim ulang (T10 #4): PATCH isi pesan (id tetap),
+  // buang semua pesan setelahnya, lalu stream jawaban baru. Riwayat server
+  // memuat pesan user yang sudah di-update — content dikirim via stream
+  // hanya untuk memenuhi validasi body /api/chat/stream.
+  const editAndResend = useCallback(
+    async (messageId: number, newContent: string) => {
+      const chatId = activeChatIdRef.current;
+      if (!chatId || streamsRef.current[chatId]?.streaming) return;
+      setMessages((prev) => {
+        const target = prev.find((x) => x.id === messageId);
+        if (!target || target.role !== 'user') return prev;
+        return prev
+          .map((x) => (x.id === messageId ? { ...x, content: newContent } : x))
+          .filter((x) => x.id <= messageId);
+      });
+      const r = await fetch(`/api/chats/messages/${messageId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: newContent }),
+      });
+      if (!r.ok) return;
+      // Buang pesan server setelah pesan yang diedit (asisten maupun user).
+      const after = messages.filter((x) => x.id > messageId && x.id > 0);
+      await Promise.all(
+        after.map((x) =>
+          fetch(`/api/chats/messages/${x.id}`, { method: 'DELETE' })
+        )
+      );
+      await submitTurn(newContent, [], null, false);
+    },
+    [messages, submitTurn]
+  );
+
   return (
     <ChatContext.Provider
       value={{
@@ -622,6 +658,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         refreshChats,
         openChat,
         regenerate,
+        editAndResend,
         newChat,
         deleteChat,
         send,

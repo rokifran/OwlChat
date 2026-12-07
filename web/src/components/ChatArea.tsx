@@ -179,6 +179,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     stopStream,
     activeChatId,
     regenerate,
+    editAndResend,
     quotaWarning,
     quotaBlocked,
     dismissQuotaWarning,
@@ -267,6 +268,9 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     () => messages.filter((m) => m.role === 'assistant' && m.id > 0).at(-1)?.id,
     [messages]
   );
+  // Edit pesan user (T10 #4): klik bubble → textarea → Simpan & kirim ulang.
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingDraft, setEditingDraft] = useState('');
   const checkpoints = useMemo(
     () => messages.filter((m) => m.role === 'user'),
     [messages]
@@ -501,7 +505,54 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                 </div>
               ) : null}
               {m.role === 'user' ? (
-                <div className="msg-user-text">{m.content}</div>
+                editingId === m.id ? (
+                  <div className="msg-edit">
+                    <textarea
+                      className="msg-edit-input"
+                      autoFocus
+                      value={editingDraft}
+                      onChange={(e) => setEditingDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') setEditingId(null);
+                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          const id = editingId;
+                          const draft = editingDraft.trim();
+                          setEditingId(null);
+                          if (id != null && draft) void editAndResend(id, draft);
+                        }
+                      }}
+                    />
+                    <div className="msg-edit-actions">
+                      <button
+                        type="button"
+                        className="msg-action"
+                        onClick={() => {
+                          const id = editingId;
+                          const draft = editingDraft.trim();
+                          setEditingId(null);
+                          if (id != null && draft) void editAndResend(id, draft);
+                        }}
+                      >
+                        {t('msg.editSave')}
+                      </button>
+                      <button type="button" className="msg-action" onClick={() => setEditingId(null)}>
+                        {t('msg.editCancel')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="msg-user-text msg-user-editable"
+                    onClick={() => {
+                      setEditingId(m.id);
+                      setEditingDraft(m.content);
+                    }}
+                  >
+                    {m.content}
+                  </button>
+                )
               ) : (
                 <>
                   {(m.toolCalls?.length || m.thinking) && (

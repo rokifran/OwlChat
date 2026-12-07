@@ -119,6 +119,8 @@ const en: Dict = {
   'chat.offline': 'You are offline',
   'msg.copy': 'Copy',
   'msg.regenerate': 'Regenerate',
+  'msg.editSave': 'Save & resend',
+  'msg.editCancel': 'Cancel',
   'msg.copied': 'Copied',
   'think.thinking': 'thinking',
   'think.working': 'working',
