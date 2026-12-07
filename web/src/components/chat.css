@@ -100,6 +100,44 @@
   min-height: 0;
 }
 
+/* ---- Skeleton saat riwayat chat dimuat (T10 #1) ---- */
+.chat-skel-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.chat-skel {
+  height: 48px;
+  max-width: 720px;
+  border-radius: var(--radius-md);
+  background: var(--skeleton-base);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Shine gradien translasi X — berhenti otomatis via prefers-reduced-motion (base.css). */
+.chat-skel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent);
+  transform: translateX(-100%);
+  animation: skel-shine 1.4s infinite;
+}
+
+@keyframes skel-shine {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ---- Banner offline (T10 #2) — pola banner kuota, token warna berbeda ---- */
+.chat-banner-offline {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
 /* ---- Overlay dropzone (T14): saat file diseret ke area chat ---- */
 /* z-index --z-chat-float: pola T13, di bawah drawer sidebar. Tanpa animasi. */
 .chat-dropzone {

@@ -57,6 +57,7 @@ interface ChatState {
   chats: ChatSummary[];
   activeChatId: number | null;
   messages: ChatMessage[];
+  loadingChat: boolean;
   streams: Record<number, StreamState>;
   defaultModel: string;
   models: string[];
@@ -99,6 +100,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const { t } = useLang();
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [activeChatId, setActiveChatId] = useState<number | null>(null);
+  const [loadingChat, setLoadingChat] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Stream keyed per chatId — chat berbeda bisa menjawab paralel (T21).
   const [streams, setStreams] = useState<Record<number, StreamState>>({});
@@ -279,10 +281,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setPendingLink(null);
       setPendingPins([]);
       void loadChatSkills(id);
-      const r = await fetch(`/api/chats/${id}`);
-      if (r.ok) {
-        const data = (await r.json()) as { messages: ChatMessage[] };
-        setMessages(data.messages);
+      setLoadingChat(true);
+      try {
+        const r = await fetch(`/api/chats/${id}`);
+        if (r.ok) {
+          const data = (await r.json()) as { messages: ChatMessage[] };
+          setMessages(data.messages);
+        }
+      } finally {
+        setLoadingChat(false);
       }
     },
     [loadChatSkills]
@@ -539,6 +546,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         chats,
         activeChatId,
         messages,
+        loadingChat,
         streams,
         stopStream: (chatId?: number) => {
           const id = chatId ?? activeChatIdRef.current;
