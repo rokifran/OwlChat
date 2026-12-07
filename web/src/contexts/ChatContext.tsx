@@ -95,6 +95,9 @@ interface ChatState {
   editAndResend: (messageId: number, newContent: string) => Promise<void>;
   /** Umpan balik 👍👎 per pesan asisten (T10 #5). */
   setFeedback: (messageId: number, value: 'up' | 'down') => Promise<void>;
+  /** Snapshot chat terhapus untuk toast Urungkan (T10 #6). */
+  restoreChat: { chat: ChatSummary; messages: ChatMessage[] } | null;
+  restoreDeletedChat: () => Promise<void>;
   stopStream: (chatId?: number) => void;
 }
 
@@ -106,6 +109,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [activeChatId, setActiveChatId] = useState<number | null>(null);
   const [loadingChat, setLoadingChat] = useState(false);
+  // Snapshot chat yang dihapus — toast Urungkan (T10 #6).
+  const [restoreChat, setRestoreChat] = useState<{
+    chat: ChatSummary;
+    messages: ChatMessage[];
+  } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Stream keyed per chatId — chat berbeda bisa menjawab paralel (T21).
   const [streams, setStreams] = useState<Record<number, StreamState>>({});
@@ -313,12 +321,64 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       // Stream berjalan di chat ini? Hentikan dulu — cegah orphan menulis
       // ke chat yang sudah dihapus (T21).
       abortMap.current.get(id)?.abort();
-      await fetch(`/api/chats/${id}`, { method: 'DELETE' });
+      // Snapshot untuk toast Urungkan (T10 #6). Gagal snapshot → hapus tetap
+      // jalan, tanpa toast (perilaku lama aman).
+      const snapChat = chats.find((c) => c.id === id);
+      const snap = snapChat
+        ? await fetch(`/api/chats/${id}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d: { messages?: ChatMessage[] } | null) =>
+              d?.messages?.length ? { chat: snapChat, messages: d.messages } : null
+            )
+            .catch(() => null)
+        : null;
+      const r = await fetch(`/api/chats/${id}`, { method: 'DELETE' });
+      if (r.ok && snap) setRestoreChat(snap);
       if (activeChatId === id) newChat();
       void refreshChats();
     },
-    [activeChatId, newChat, refreshChats]
+    [activeChatId, chats, newChat, refreshChats]
   );
+
+  // Urungkan hapus (T10 #6): buat chat baru, judul asli, insert ulang pesan.
+  const restoreDeletedChat = useCallback(async () => {
+    const snap = restoreChat;
+    if (!snap) return;
+    const r = await fetch('/api/chats', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    if (!r.ok) return;
+    const data = (await r.json()) as { chat: ChatSummary };
+    const chatId = data.chat.id;
+    await fetch(`/api/chats/${chatId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: snap.chat.title }),
+    });
+    await fetch(`/api/chats/${chatId}/messages/bulk`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messages: snap.messages.map((m) => ({
+          role: m.role,
+          content: m.content,
+          model: m.model,
+          usage_json: m.usage ? JSON.stringify(m.usage) : null,
+          tool_calls_json: m.toolCalls ? JSON.stringify(m.toolCalls) : null,
+          thinking: m.thinking ?? null,
+          file_ids:
+            m.files && m.files.length ? JSON.stringify(m.files.map((f) => f.id)) : null,
+          link: m.link ?? null,
+          created_at: m.createdAt,
+        })),
+      }),
+    });
+    setRestoreChat(null);
+    void refreshChats();
+    await openChat(chatId);
+  }, [openChat, refreshChats, restoreChat]);
 
   const submitTurn = useCallback(
     async (
@@ -683,6 +743,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         setFeedback,
         newChat,
         deleteChat,
+        restoreChat,
+        restoreDeletedChat,
         send,
       }}
     >

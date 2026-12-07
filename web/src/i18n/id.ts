@@ -104,6 +104,8 @@ const id = {
   'chat.removeLink': 'Hapus tautan',
   'chat.pinnedTitle': 'Skill dipin untuk percakapan ini',
   'chat.unpin': 'Lepas skill {name}',
+  'chat.deletedToast': 'Chat dihapus',
+  'chat.undo': 'Urungkan',
   'chat.attach': 'Lampirkan file, tautan, atau skill',
   'menu.file': 'Lampirkan file',
   'menu.fileHint': 'Semua format file',

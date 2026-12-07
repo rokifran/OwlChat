@@ -179,6 +179,39 @@
 
 /* ---- Overlay dropzone (T14): saat file diseret ke area chat ---- */
 /* z-index --z-chat-float: pola T13, di bawah drawer sidebar. Tanpa animasi. */
+
+/* ---- Toast Urungkan hapus chat (T10 #6) — dekat composer, di atas semua float ---- */
+.chat-toast {
+  position: absolute;
+  bottom: 140px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-4);
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.chat-toast button {
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-md);
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
+  padding: 4px var(--space-3);
+  cursor: pointer;
+  height: 32px;
+}
+
+.chat-toast button:hover {
+  background: var(--hover-tint);
+}
+
+/* z-index --z-chat-float: pola T13, di bawah drawer sidebar. Tanpa animasi. */
 .chat-dropzone {
   position: absolute;
   inset: 0;

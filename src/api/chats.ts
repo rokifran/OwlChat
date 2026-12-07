@@ -213,4 +213,50 @@ chats.put('/messages/:id/feedback', async (c) => {
   return c.json({ ok: true });
 });
 
+// Restore hapus chat (T10 #6): insert ulang snapshot pesan dalam satu
+// transaksi. Hanya dipakai klien untuk fitur Urungkan — chat baru + judul
+// asli + semua pesan.
+chats.post('/:id/messages/bulk', async (c) => {
+  const chat = ownChat(Number(c.req.param('id')), c.get('user').id);
+  if (!chat) return c.json({ error: 'Tidak ditemukan' }, 404);
+  const body = await c.req
+    .json<{
+      messages?: {
+        role: string;
+        content: string;
+        model?: string | null;
+        usage_json?: string | null;
+        tool_calls_json?: string | null;
+        thinking?: string | null;
+        file_ids?: string | null;
+        link?: string | null;
+        created_at?: string;
+      }[];
+    }>()
+    .catch(() => null);
+  const msgs = body?.messages ?? [];
+  if (!msgs.length) return c.json({ error: 'messages wajib diisi' }, 400);
+  const insert = db.prepare(
+    `INSERT INTO messages (chat_id, role, content, model, usage_json, tool_calls_json, thinking, file_ids, link, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  db.transaction(() => {
+    for (const m of msgs) {
+      insert.run(
+        chat.id,
+        m.role,
+        m.content,
+        m.model ?? null,
+        m.usage_json ?? null,
+        m.tool_calls_json ?? null,
+        m.thinking ?? null,
+        m.file_ids ?? null,
+        m.link ?? null,
+        m.created_at ?? new Date().toISOString()
+      );
+    }
+  })();
+  return c.json({ ok: true }, 201);
+});
+
 export default chats;

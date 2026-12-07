@@ -30,6 +30,7 @@ import ModelSelect from './ModelSelect';
 import EffortSelect from './EffortSelect';
 import Markdown from './Markdown';
 import './chat.css';
+import Toast from './Toast';
 
 // Peta ekstensi nama file → ikon lucide. Dipakai bubble .msg-file dan kartu
 // composer (.chat-file-card) — sengaja satu tempat supaya tidak duplikasi.
@@ -191,6 +192,8 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     removePendingFile,
     uploadError,
     dismissUploadError,
+    restoreChat,
+    restoreDeletedChat,
     setPreviewFile,
   } = useChat();
   // Stream chat aktif — chat lain tetap streaming di background tanpa bocor
@@ -672,6 +675,14 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
         >
           <ChevronDown size={18} aria-hidden="true" />
         </button>
+      )}
+      {restoreChat && (
+        <Toast
+          message={t('chat.deletedToast')}
+          actionLabel={t('chat.undo')}
+          onAction={() => void restoreDeletedChat()}
+          onDone={() => undefined}
+        />
       )}
       <form className="chat-inputbar" onSubmit={onSubmit}>
         {(pendingFiles.length > 0 || pendingLink || pinned.length > 0) && (

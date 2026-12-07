@@ -98,6 +98,8 @@ const en: Dict = {
   'chat.removeLink': 'Remove link',
   'chat.pinnedTitle': 'Skill pinned to this conversation',
   'chat.unpin': 'Unpin skill {name}',
+  'chat.deletedToast': 'Chat deleted',
+  'chat.undo': 'Undo',
   'chat.attach': 'Attach a file, link, or skill',
   'menu.file': 'Attach file',
   'menu.fileHint': 'Any file format',
