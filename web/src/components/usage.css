@@ -142,6 +142,81 @@
   border-top: none;
 }
 
+/* Baris sejajar (kolom sama antar baris): ul jadi grid, li memakai subgrid
+   sehingga pill status, tombol kredensial, dan switch berada di track yang
+   sama meski baris tanpa kredensial tidak punya tombol. Fallback: flex
+   space-between dari rule dasar di atas. */
+@supports (grid-template-columns: subgrid) {
+  ul.usage-mcp,
+  div.usage-mcp > ul {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    column-gap: var(--space-3);
+  }
+
+  ul.usage-mcp > li > .usage-skill-name,
+  div.usage-mcp > ul > li > .usage-skill-name {
+    min-width: 0;
+  }
+
+  ul.usage-mcp > li,
+  div.usage-mcp > ul > li {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: center;
+  }
+
+  ul.usage-mcp > li > .usage-pill,
+  div.usage-mcp > ul > li > .usage-pill {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  ul.usage-mcp > li > button {
+    grid-column: 3;
+  }
+
+  ul.usage-mcp > li > .usage-switch,
+  div.usage-mcp > ul > li > .usage-switch {
+    grid-column: -2;
+    justify-self: start;
+  }
+}
+
+/* Layar sempit: 4 kolom tak muat — nama melipas ke atas pill, tombol &
+   switch pindah ke baris kedua dengan indentasi sejajar. */
+@media (max-width: 560px) {
+  ul.usage-mcp > li,
+  div.usage-mcp > ul > li {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  ul.usage-mcp > li > .usage-skill-name,
+  div.usage-mcp > ul > li > .usage-skill-name {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  ul.usage-mcp > li > .usage-pill,
+  div.usage-mcp > ul > li > .usage-pill {
+    order: 3;
+    flex: 0 0 100%;
+  }
+
+  ul.usage-mcp > li > button {
+    order: 4;
+  }
+
+  ul.usage-mcp > li > .usage-switch,
+  div.usage-mcp > ul > li > .usage-switch {
+    order: 2;
+    margin-left: auto;
+  }
+}
+
 .usage-switch {
   display: flex;
   align-items: center;
@@ -423,7 +498,6 @@
 }
 
 .usage-mcp li button {
-  margin-left: var(--space-2);
   min-height: 32px;
   padding: 0 var(--space-3);
   border: 1px solid var(--border-color);
@@ -988,7 +1062,8 @@
   color: var(--danger);
 }
 
-/* Pill status aktif/mati di tabel skill. */
+/* Pill status aktif/mati di tabel skill. State tanpa kelas = netral
+   (belum tersambung) — tetap diberi latar supaya kolomnya terlihat rata. */
 .usage-pill {
   display: inline-flex;
   align-items: center;
@@ -997,6 +1072,9 @@
   border-radius: var(--radius-full);
   font-size: var(--fs-xs);
   font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
 }
 
 .usage-pill.on {
@@ -1053,6 +1131,9 @@
   font-size: var(--fs-xs);
   font-weight: var(--fw-regular);
   color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ===== T18 UI polish ===== */

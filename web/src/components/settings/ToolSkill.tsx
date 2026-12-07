@@ -69,7 +69,7 @@ export function UserMcpToggles() {
       <ul className="usage-mcp">
         {servers.map((s) => (
           <li key={s.id}>
-            <span>
+            <span className="usage-skill-name">
               {s.name}
               {s.credentials.length > 0 && (
                 <small>
