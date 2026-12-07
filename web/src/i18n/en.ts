@@ -118,6 +118,7 @@ const en: Dict = {
   'chat.waitStream': 'This chat is still answering — wait for it to finish or press Stop.',
   'chat.offline': 'You are offline',
   'msg.copy': 'Copy',
+  'msg.regenerate': 'Regenerate',
   'msg.copied': 'Copied',
   'think.thinking': 'thinking',
   'think.working': 'working',

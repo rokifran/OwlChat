@@ -125,6 +125,7 @@ const id = {
   'chat.offline': 'Kamu sedang offline',
   'msg.copy': 'Salin',
   'msg.copied': 'Tersalin',
+  'msg.regenerate': 'Regenerasi',
   'think.thinking': 'berpikir',
   'think.working': 'sedang bekerja',
 

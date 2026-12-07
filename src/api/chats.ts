@@ -153,4 +153,20 @@ chats.delete('/:id', (c) => {
   return c.json({ ok: true });
 });
 
+// Hapus satu pesan (milik user itu, dari chat milik user itu). Dipakai
+// Regenerasi (pesan asisten terakhir, T10 #3) dan Edit pesan (buang sisa
+// setelah pesan yang diedit, T10 #4). Tanpa cek role di endpoint — frontend
+// yang memutus; pesan user ikut boleh dihapus untuk #4.
+chats.delete('/messages/:id', (c) => {
+  const msg = db
+    .prepare(
+      `SELECT m.id FROM messages m JOIN chats c ON c.id = m.chat_id
+       WHERE m.id = ? AND c.user_id = ?`
+    )
+    .get(Number(c.req.param('id')), c.get('user').id) as { id: number } | undefined;
+  if (!msg) return c.json({ error: 'Tidak ditemukan' }, 404);
+  db.prepare('DELETE FROM messages WHERE id = ?').run(msg.id);
+  return c.json({ ok: true });
+});
+
 export default chats;

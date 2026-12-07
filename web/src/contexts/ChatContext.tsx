@@ -89,7 +89,8 @@ interface ChatState {
   newChat: () => void;
   deleteChat: (id: number) => Promise<void>;
   send: (content: string) => Promise<void>;
-  /** Hentikan stream berjalan — konten parsial disimpan sebagai jawaban. */
+  /** Regenerasi jawaban asisten terakhir (T10 #3). */
+  regenerate: () => Promise<void>;
   stopStream: (chatId?: number) => void;
 }
 
@@ -315,46 +316,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [activeChatId, newChat, refreshChats]
   );
 
-  const send = useCallback(
-    async (content: string) => {
-      let chatId = activeChatId;
-      if (!chatId) {
-        const r = await fetch('/api/chats', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({}),
-        });
-        if (!r.ok) return;
-        const data = (await r.json()) as { chat: ChatSummary };
-        chatId = data.chat.id;
-        setActiveChatIdSync(chatId);
-        // Tulis pin skill yang ditunda (dipilih sebelum chat ada).
-        for (const s of pendingPins) {
-          await fetch(`/api/chats/${chatId}/skills`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ skillId: s.id }),
-          });
-        }
-        if (pendingPins.length > 0) {
-          setPinnedSkills(pendingPins);
-          setPendingPins([]);
-        }
-        void refreshChats();
-      }
+  const submitTurn = useCallback(
+    async (
+      content: string,
+      fileIds: number[],
+      link: string | null,
+      regenerate: boolean
+    ) => {
+      const chatId = activeChatIdRef.current;
+      if (!chatId) return;
       // Gate: satu stream per chat — chat lain tetap paralel (T21).
       if (streamsRef.current[chatId]?.streaming) return;
-      const localUser: ChatMessage = {
-        id: -Date.now(),
-        role: 'user',
-        content,
-        model: null,
-        usage: null,
-        files: pendingFiles.map((f) => ({ id: f.id, name: f.name })),
-        link: pendingLink ?? undefined,
-        createdAt: new Date().toISOString(),
-      };
-      setMessages((m) => [...m, localUser]);
       streamsRef.current[chatId] = {
         streaming: true,
         streamContent: '',
@@ -388,12 +360,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             model: model || undefined,
             effort,
             content,
-            fileIds: pendingFiles.map((f) => f.id),
-            link: pendingLink ?? undefined,
+            fileIds: fileIds.length ? fileIds : undefined,
+            link: link ?? undefined,
+            regenerate,
           }),
         });
-        setPendingFiles([]);
-        setPendingLink(null);
         if (!r.ok || !r.body) {
           const err = (await r.json().catch(() => ({}))) as { error?: string; detail?: string };
           if (r.status === 402) {
@@ -537,9 +508,80 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [activeChatId, model, effort, pendingFiles, pendingLink, pendingPins, refreshChats]
+    [model, effort, refreshChats]
   );
 
+  const send = useCallback(
+    async (content: string) => {
+      let chatId = activeChatId;
+      if (!chatId) {
+        const r = await fetch('/api/chats', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        if (!r.ok) return;
+        const data = (await r.json()) as { chat: ChatSummary };
+        chatId = data.chat.id;
+        setActiveChatIdSync(chatId);
+        // Tulis pin skill yang ditunda (dipilih sebelum chat ada).
+        for (const s of pendingPins) {
+          await fetch(`/api/chats/${chatId}/skills`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ skillId: s.id }),
+          });
+        }
+        if (pendingPins.length > 0) {
+          setPinnedSkills(pendingPins);
+          setPendingPins([]);
+        }
+        void refreshChats();
+      }
+      // Gate: satu stream per chat — chat lain tetap paralel (T21).
+      if (streamsRef.current[chatId]?.streaming) return;
+      const localUser: ChatMessage = {
+        id: -Date.now(),
+        role: 'user',
+        content,
+        model: null,
+        usage: null,
+        files: pendingFiles.map((f) => ({ id: f.id, name: f.name })),
+        link: pendingLink ?? undefined,
+        createdAt: new Date().toISOString(),
+      };
+      setMessages((m) => [...m, localUser]);
+      const fileIds = pendingFiles.map((f) => f.id);
+      const link = pendingLink;
+      // clear pendingFiles/pendingLink milik send saja (T10 #3) — regenerasi
+      // dan edit tidak menyentuh keduanya.
+      setPendingFiles([]);
+      setPendingLink(null);
+      await submitTurn(content, fileIds, link, false);
+    },
+    [activeChatId, pendingFiles, pendingLink, pendingPins, refreshChats, submitTurn]
+  );
+
+  // Regenerasi jawaban asisten terakhir (T10 #3): hapus bubble asisten
+  // (optimis + server), kirim ulang giliran user terakhir dengan flag
+  // regenerate — server TIDAK menambah pesan user baru.
+  const regenerate = useCallback(async () => {
+    const chatId = activeChatIdRef.current;
+    if (chatId == null) return;
+    if (streamsRef.current[chatId]?.streaming) return;
+    const msgs = messages;
+    const lastAsst = [...msgs].reverse().find((m) => m.role === 'assistant' && m.id > 0);
+    const lastUser = [...msgs].reverse().find((m) => m.role === 'user' && m.id > 0);
+    if (!lastAsst || !lastUser) return;
+    setMessages((m) => m.filter((x) => x.id !== lastAsst.id));
+    await fetch(`/api/chats/messages/${lastAsst.id}`, { method: 'DELETE' });
+    await submitTurn(
+      lastUser.content,
+      (lastUser.files ?? []).map((f) => f.id),
+      lastUser.link ?? null,
+      true
+    );
+  }, [messages, submitTurn]);
   return (
     <ChatContext.Provider
       value={{
@@ -579,6 +621,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         setPreviewFile,
         refreshChats,
         openChat,
+        regenerate,
         newChat,
         deleteChat,
         send,

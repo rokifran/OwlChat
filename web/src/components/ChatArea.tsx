@@ -20,6 +20,7 @@ import {
   Copy,
   Check,
   ChevronDown,
+  RefreshCw,
 } from 'lucide-react';
 import { useChat, EMPTY_STREAM } from '../contexts/ChatContext';
 import { useLang } from '../contexts/LanguageContext';
@@ -177,6 +178,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     send,
     stopStream,
     activeChatId,
+    regenerate,
     quotaWarning,
     quotaBlocked,
     dismissQuotaWarning,
@@ -259,7 +261,12 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     };
   }, [plusOpen]);
 
-  // ---- Checkpoint navigasi pesan user (ala DeepSeek/Qwen) ----
+  // Regenerasi (T10 #3): asisten terakhir yang tersimpan (id > 0) —
+  // bubble streaming lokal (id negatif) tidak bisa diregenerasi.
+  const lastAssistantId = useMemo(
+    () => messages.filter((m) => m.role === 'assistant' && m.id > 0).at(-1)?.id,
+    [messages]
+  );
   const checkpoints = useMemo(
     () => messages.filter((m) => m.role === 'user'),
     [messages]
@@ -523,6 +530,16 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                   ))}
                   <UsageFooter model={m.model} usage={m.usage} toolCalls={m.toolCalls} />
                   <MessageActions content={m.content} />
+                  {m.id === lastAssistantId && (
+                    <button
+                      type="button"
+                      className="msg-action"
+                      onClick={() => void regenerate()}
+                      aria-label={t('msg.regenerate')}
+                    >
+                      <RefreshCw size={13} aria-hidden="true" /> {t('msg.regenerate')}
+                    </button>
+                  )}
                 </>
               )}
             </div>
