@@ -464,6 +464,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         const stepBuf: ToolStep[] = [];
         let doneTrace: ChatMessage['toolCalls'] = null;
         let doneThinking: string | null = null;
+        // Id server pesan asisten (done event) — feedback butuh id nyata (T10 #5).
+        let serverMsgId: number | null = null;
         // Server mengirim event 'error' (upstream putus, provider error) dengan
         // instruksi pemulihan — tanpa ini kegagalan senyap: chat tampak "putus".
         let streamError: string | null = null;
@@ -498,6 +500,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               doneFiles = (data.files as PreviewFile[]) ?? [];
               doneTrace = (data.toolTrace as ChatMessage['toolCalls']) ?? null;
               doneThinking = (data.thinking as string | null) ?? null;
+              serverMsgId = (data.messageId as number | null) ?? null;
             } else if (event === 'error') {
               streamError = (data.error as string) ?? t('err.unknown');
             }
@@ -511,7 +514,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           full = '⚠️ Stream berakhir tanpa jawaban — kirim "lanjutkan" untuk menyambung.';
         }
         const finalMsg: ChatMessage = {
-          id: Date.now(),
+          id: serverMsgId ?? Date.now(),
           role: 'assistant',
           content: full,
           model: finalModel,
@@ -675,7 +678,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           fetch(`/api/chats/messages/${x.id}`, { method: 'DELETE' })
         )
       );
-      await submitTurn(newContent, [], null, false);
+      // regenerate=true → server TIDAK menambah pesan user; riwayat server
+      // sudah memuat pesan user yang di-PATCH (id tetap).
+      await submitTurn(newContent, [], null, true);
     },
     [messages, submitTurn]
   );

@@ -819,6 +819,9 @@ chat.post('/stream', async (c) => {
         toolTrace,
         thinking: thinkingText || null,
         files: attached,
+        // Id server pesan asisten — feedback 👍👎 (T10 #5) butuh id nyata
+        // untuk PUT /api/chats/messages/:id/feedback tanpa re-fetch.
+        messageId: Number(lastId.lastInsertRowid),
       }),
     });
    } catch (err) {
