@@ -100,7 +100,117 @@
   min-height: 0;
 }
 
+/* ---- Skeleton saat riwayat chat dimuat (T10 #1) ---- */
+.chat-skel-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.chat-skel {
+  height: 48px;
+  max-width: 720px;
+  border-radius: var(--radius-md);
+  background: var(--skeleton-base);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Shine gradien translasi X — berhenti otomatis via prefers-reduced-motion (base.css). */
+.chat-skel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--skeleton-shine), transparent);
+  transform: translateX(-100%);
+  animation: skel-shine 1.4s infinite;
+}
+
+@keyframes skel-shine {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ---- Banner offline (T10 #2) — pola banner kuota, token warna berbeda ---- */
+.chat-banner-offline {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+/* ---- Edit pesan user (T10 #4): textarea inline + tombol aksi ---- */
+.msg-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-self: stretch;
+  max-width: 720px;
+}
+
+.msg-edit-input {
+  width: 100%;
+  min-height: 64px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+}
+
+.msg-edit-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.msg-user-editable {
+  cursor: pointer;
+  text-align: left;
+}
+/* ---- Umpan balik 👍👎 (T10 #5): ikon terisi saat terpilih + aksen ---- */
+.msg-fb-on {
+  color: var(--accent);
+}
+
+.msg-fb-on svg {
+  fill: currentColor;
+}
+
 /* ---- Overlay dropzone (T14): saat file diseret ke area chat ---- */
+/* z-index --z-chat-float: pola T13, di bawah drawer sidebar. Tanpa animasi. */
+
+/* ---- Toast Urungkan hapus chat (T10 #6) — dekat composer, di atas semua float ---- */
+.chat-toast {
+  position: absolute;
+  bottom: 140px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-4);
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.chat-toast button {
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-md);
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
+  padding: 4px var(--space-3);
+  cursor: pointer;
+  height: 32px;
+}
+
+.chat-toast button:hover {
+  background: var(--hover-tint);
+}
+
 /* z-index --z-chat-float: pola T13, di bawah drawer sidebar. Tanpa animasi. */
 .chat-dropzone {
   position: absolute;

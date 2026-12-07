@@ -21,6 +21,7 @@ export interface ChatMessage {
   files?: { id: number; name: string; mime?: string }[];
   link?: string | null;
   createdAt: string;
+  feedback?: 'up' | 'down' | null;
 }
 
 export interface ToolStep {
@@ -57,6 +58,7 @@ interface ChatState {
   chats: ChatSummary[];
   activeChatId: number | null;
   messages: ChatMessage[];
+  loadingChat: boolean;
   streams: Record<number, StreamState>;
   defaultModel: string;
   models: string[];
@@ -88,7 +90,14 @@ interface ChatState {
   newChat: () => void;
   deleteChat: (id: number) => Promise<void>;
   send: (content: string) => Promise<void>;
-  /** Hentikan stream berjalan — konten parsial disimpan sebagai jawaban. */
+  /** Regenerasi jawaban asisten terakhir (T10 #3). */
+  regenerate: () => Promise<void>;
+  editAndResend: (messageId: number, newContent: string) => Promise<void>;
+  /** Umpan balik 👍👎 per pesan asisten (T10 #5). */
+  setFeedback: (messageId: number, value: 'up' | 'down') => Promise<void>;
+  /** Snapshot chat terhapus untuk toast Urungkan (T10 #6). */
+  restoreChat: { chat: ChatSummary; messages: ChatMessage[] } | null;
+  restoreDeletedChat: () => Promise<void>;
   stopStream: (chatId?: number) => void;
 }
 
@@ -99,6 +108,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const { t } = useLang();
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [activeChatId, setActiveChatId] = useState<number | null>(null);
+  const [loadingChat, setLoadingChat] = useState(false);
+  // Snapshot chat yang dihapus — toast Urungkan (T10 #6).
+  const [restoreChat, setRestoreChat] = useState<{
+    chat: ChatSummary;
+    messages: ChatMessage[];
+  } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   // Stream keyed per chatId — chat berbeda bisa menjawab paralel (T21).
   const [streams, setStreams] = useState<Record<number, StreamState>>({});
@@ -279,10 +294,15 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setPendingLink(null);
       setPendingPins([]);
       void loadChatSkills(id);
-      const r = await fetch(`/api/chats/${id}`);
-      if (r.ok) {
-        const data = (await r.json()) as { messages: ChatMessage[] };
-        setMessages(data.messages);
+      setLoadingChat(true);
+      try {
+        const r = await fetch(`/api/chats/${id}`);
+        if (r.ok) {
+          const data = (await r.json()) as { messages: ChatMessage[] };
+          setMessages(data.messages);
+        }
+      } finally {
+        setLoadingChat(false);
       }
     },
     [loadChatSkills]
@@ -301,53 +321,76 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       // Stream berjalan di chat ini? Hentikan dulu — cegah orphan menulis
       // ke chat yang sudah dihapus (T21).
       abortMap.current.get(id)?.abort();
-      await fetch(`/api/chats/${id}`, { method: 'DELETE' });
+      // Snapshot untuk toast Urungkan (T10 #6). Gagal snapshot → hapus tetap
+      // jalan, tanpa toast (perilaku lama aman).
+      const snapChat = chats.find((c) => c.id === id);
+      const snap = snapChat
+        ? await fetch(`/api/chats/${id}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d: { messages?: ChatMessage[] } | null) =>
+              d?.messages?.length ? { chat: snapChat, messages: d.messages } : null
+            )
+            .catch(() => null)
+        : null;
+      const r = await fetch(`/api/chats/${id}`, { method: 'DELETE' });
+      if (r.ok && snap) setRestoreChat(snap);
       if (activeChatId === id) newChat();
       void refreshChats();
     },
-    [activeChatId, newChat, refreshChats]
+    [activeChatId, chats, newChat, refreshChats]
   );
 
-  const send = useCallback(
-    async (content: string) => {
-      let chatId = activeChatId;
-      if (!chatId) {
-        const r = await fetch('/api/chats', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({}),
-        });
-        if (!r.ok) return;
-        const data = (await r.json()) as { chat: ChatSummary };
-        chatId = data.chat.id;
-        setActiveChatIdSync(chatId);
-        // Tulis pin skill yang ditunda (dipilih sebelum chat ada).
-        for (const s of pendingPins) {
-          await fetch(`/api/chats/${chatId}/skills`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ skillId: s.id }),
-          });
-        }
-        if (pendingPins.length > 0) {
-          setPinnedSkills(pendingPins);
-          setPendingPins([]);
-        }
-        void refreshChats();
-      }
+  // Urungkan hapus (T10 #6): buat chat baru, judul asli, insert ulang pesan.
+  const restoreDeletedChat = useCallback(async () => {
+    const snap = restoreChat;
+    if (!snap) return;
+    const r = await fetch('/api/chats', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    if (!r.ok) return;
+    const data = (await r.json()) as { chat: ChatSummary };
+    const chatId = data.chat.id;
+    await fetch(`/api/chats/${chatId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: snap.chat.title }),
+    });
+    await fetch(`/api/chats/${chatId}/messages/bulk`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messages: snap.messages.map((m) => ({
+          role: m.role,
+          content: m.content,
+          model: m.model,
+          usage_json: m.usage ? JSON.stringify(m.usage) : null,
+          tool_calls_json: m.toolCalls ? JSON.stringify(m.toolCalls) : null,
+          thinking: m.thinking ?? null,
+          file_ids:
+            m.files && m.files.length ? JSON.stringify(m.files.map((f) => f.id)) : null,
+          link: m.link ?? null,
+          created_at: m.createdAt,
+        })),
+      }),
+    });
+    setRestoreChat(null);
+    void refreshChats();
+    await openChat(chatId);
+  }, [openChat, refreshChats, restoreChat]);
+
+  const submitTurn = useCallback(
+    async (
+      content: string,
+      fileIds: number[],
+      link: string | null,
+      regenerate: boolean
+    ) => {
+      const chatId = activeChatIdRef.current;
+      if (!chatId) return;
       // Gate: satu stream per chat — chat lain tetap paralel (T21).
       if (streamsRef.current[chatId]?.streaming) return;
-      const localUser: ChatMessage = {
-        id: -Date.now(),
-        role: 'user',
-        content,
-        model: null,
-        usage: null,
-        files: pendingFiles.map((f) => ({ id: f.id, name: f.name })),
-        link: pendingLink ?? undefined,
-        createdAt: new Date().toISOString(),
-      };
-      setMessages((m) => [...m, localUser]);
       streamsRef.current[chatId] = {
         streaming: true,
         streamContent: '',
@@ -381,12 +424,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             model: model || undefined,
             effort,
             content,
-            fileIds: pendingFiles.map((f) => f.id),
-            link: pendingLink ?? undefined,
+            fileIds: fileIds.length ? fileIds : undefined,
+            link: link ?? undefined,
+            regenerate,
           }),
         });
-        setPendingFiles([]);
-        setPendingLink(null);
         if (!r.ok || !r.body) {
           const err = (await r.json().catch(() => ({}))) as { error?: string; detail?: string };
           if (r.status === 402) {
@@ -422,6 +464,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         const stepBuf: ToolStep[] = [];
         let doneTrace: ChatMessage['toolCalls'] = null;
         let doneThinking: string | null = null;
+        // Id server pesan asisten (done event) — feedback butuh id nyata (T10 #5).
+        let serverMsgId: number | null = null;
         // Server mengirim event 'error' (upstream putus, provider error) dengan
         // instruksi pemulihan — tanpa ini kegagalan senyap: chat tampak "putus".
         let streamError: string | null = null;
@@ -456,6 +500,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               doneFiles = (data.files as PreviewFile[]) ?? [];
               doneTrace = (data.toolTrace as ChatMessage['toolCalls']) ?? null;
               doneThinking = (data.thinking as string | null) ?? null;
+              serverMsgId = (data.messageId as number | null) ?? null;
             } else if (event === 'error') {
               streamError = (data.error as string) ?? t('err.unknown');
             }
@@ -469,7 +514,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           full = '⚠️ Stream berakhir tanpa jawaban — kirim "lanjutkan" untuk menyambung.';
         }
         const finalMsg: ChatMessage = {
-          id: Date.now(),
+          id: serverMsgId ?? Date.now(),
           role: 'assistant',
           content: full,
           model: finalModel,
@@ -530,8 +575,134 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [activeChatId, model, effort, pendingFiles, pendingLink, pendingPins, refreshChats]
+    [model, effort, refreshChats]
   );
+
+  const send = useCallback(
+    async (content: string) => {
+      let chatId = activeChatId;
+      if (!chatId) {
+        const r = await fetch('/api/chats', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        if (!r.ok) return;
+        const data = (await r.json()) as { chat: ChatSummary };
+        chatId = data.chat.id;
+        setActiveChatIdSync(chatId);
+        // Tulis pin skill yang ditunda (dipilih sebelum chat ada).
+        for (const s of pendingPins) {
+          await fetch(`/api/chats/${chatId}/skills`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ skillId: s.id }),
+          });
+        }
+        if (pendingPins.length > 0) {
+          setPinnedSkills(pendingPins);
+          setPendingPins([]);
+        }
+        void refreshChats();
+      }
+      // Gate: satu stream per chat — chat lain tetap paralel (T21).
+      if (streamsRef.current[chatId]?.streaming) return;
+      const localUser: ChatMessage = {
+        id: -Date.now(),
+        role: 'user',
+        content,
+        model: null,
+        usage: null,
+        files: pendingFiles.map((f) => ({ id: f.id, name: f.name })),
+        link: pendingLink ?? undefined,
+        createdAt: new Date().toISOString(),
+      };
+      setMessages((m) => [...m, localUser]);
+      const fileIds = pendingFiles.map((f) => f.id);
+      const link = pendingLink;
+      // clear pendingFiles/pendingLink milik send saja (T10 #3) — regenerasi
+      // dan edit tidak menyentuh keduanya.
+      setPendingFiles([]);
+      setPendingLink(null);
+      await submitTurn(content, fileIds, link, false);
+    },
+    [activeChatId, pendingFiles, pendingLink, pendingPins, refreshChats, submitTurn]
+  );
+
+  // Regenerasi jawaban asisten terakhir (T10 #3): hapus bubble asisten
+  // (optimis + server), kirim ulang giliran user terakhir dengan flag
+  // regenerate — server TIDAK menambah pesan user baru.
+  const regenerate = useCallback(async () => {
+    const chatId = activeChatIdRef.current;
+    if (chatId == null) return;
+    if (streamsRef.current[chatId]?.streaming) return;
+    const msgs = messages;
+    const lastAsst = [...msgs].reverse().find((m) => m.role === 'assistant' && m.id > 0);
+    const lastUser = [...msgs].reverse().find((m) => m.role === 'user' && m.id > 0);
+    if (!lastAsst || !lastUser) return;
+    setMessages((m) => m.filter((x) => x.id !== lastAsst.id));
+    await fetch(`/api/chats/messages/${lastAsst.id}`, { method: 'DELETE' });
+    await submitTurn(
+      lastUser.content,
+      (lastUser.files ?? []).map((f) => f.id),
+      lastUser.link ?? null,
+      true
+    );
+  }, [messages, submitTurn]);
+
+  // Edit pesan user & kirim ulang (T10 #4): PATCH isi pesan (id tetap),
+  // buang semua pesan setelahnya, lalu stream jawaban baru. Riwayat server
+  // memuat pesan user yang sudah di-update — content dikirim via stream
+  // hanya untuk memenuhi validasi body /api/chat/stream.
+  const editAndResend = useCallback(
+    async (messageId: number, newContent: string) => {
+      const chatId = activeChatIdRef.current;
+      if (!chatId || streamsRef.current[chatId]?.streaming) return;
+      setMessages((prev) => {
+        const target = prev.find((x) => x.id === messageId);
+        if (!target || target.role !== 'user') return prev;
+        return prev
+          .map((x) => (x.id === messageId ? { ...x, content: newContent } : x))
+          .filter((x) => x.id <= messageId);
+      });
+      const r = await fetch(`/api/chats/messages/${messageId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: newContent }),
+      });
+      if (!r.ok) return;
+      // Buang pesan server setelah pesan yang diedit (asisten maupun user).
+      const after = messages.filter((x) => x.id > messageId && x.id > 0);
+      await Promise.all(
+        after.map((x) =>
+          fetch(`/api/chats/messages/${x.id}`, { method: 'DELETE' })
+        )
+      );
+      // regenerate=true → server TIDAK menambah pesan user; riwayat server
+      // sudah memuat pesan user yang di-PATCH (id tetap).
+      await submitTurn(newContent, [], null, true);
+    },
+    [messages, submitTurn]
+  );
+
+  // Umpan balik 👍👎 (T10 #5): optimis di klien, PUT server, rollback bila gagal.
+  const setFeedback = useCallback(async (messageId: number, value: 'up' | 'down') => {
+    let prevFeedback: 'up' | 'down' | null | undefined;
+    setMessages((prev) => {
+      prevFeedback = prev.find((x) => x.id === messageId)?.feedback;
+      return prev.map((x) => (x.id === messageId ? { ...x, feedback: value } : x));
+    });
+    const r = await fetch(`/api/chats/messages/${messageId}/feedback`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value }),
+    });
+    if (!r.ok) {
+      setMessages((prev) =>
+        prev.map((x) => (x.id === messageId ? { ...x, feedback: prevFeedback ?? null } : x))
+      );
+    }
+  }, []);
 
   return (
     <ChatContext.Provider
@@ -539,6 +710,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         chats,
         activeChatId,
         messages,
+        loadingChat,
         streams,
         stopStream: (chatId?: number) => {
           const id = chatId ?? activeChatIdRef.current;
@@ -571,8 +743,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         setPreviewFile,
         refreshChats,
         openChat,
+        regenerate,
+        editAndResend,
+        setFeedback,
         newChat,
         deleteChat,
+        restoreChat,
+        restoreDeletedChat,
         send,
       }}
     >

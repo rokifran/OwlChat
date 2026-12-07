@@ -220,6 +220,7 @@ chat.post('/stream', async (c) => {
       fileIds?: number[];
       effort?: string;
       link?: string;
+      regenerate?: boolean;
     }>()
     .catch(() => null);
   if (!body?.chatId || !body?.content?.trim()) {
@@ -271,24 +272,23 @@ chat.post('/stream', async (c) => {
   }
   const upstreamModel = routed.upstreamModel;
   const userContent = body.content.trim();
-
-  // Simpan pesan user + lampiran (file & tautan).
   const link = body.link?.trim() || null;
-  db.prepare(
-    'INSERT INTO messages (chat_id, role, content, file_ids, link) VALUES (?, ?, ?, ?, ?)'
-  ).run(
-    row.id,
-    'user',
-    userContent,
-    body.fileIds?.length ? JSON.stringify(body.fileIds) : null,
-    link
-  );
-
-  // Judul otomatis dari pesan pertama.
-  if (row.title === 'Chat baru') {
-    db.prepare('UPDATE chats SET title = ? WHERE id = ?').run(userContent.slice(0, 60), row.id);
+  // Judul otomatis dari pesan pertama. Regenerasi (T10 #3): pesan user TIDAK
+  // ditambah — riwayat dari DB sudah memuat giliran user yang diulang.
+  if (!body.regenerate) {
+    db.prepare(
+      'INSERT INTO messages (chat_id, role, content, file_ids, link) VALUES (?, ?, ?, ?, ?)'
+    ).run(
+      row.id,
+      'user',
+      userContent,
+      body.fileIds?.length ? JSON.stringify(body.fileIds) : null,
+      link
+    );
+    if (row.title === 'Chat baru') {
+      db.prepare('UPDATE chats SET title = ? WHERE id = ?').run(userContent.slice(0, 60), row.id);
+    }
   }
-  db.prepare('UPDATE chats SET updated_at = datetime(\'now\') WHERE id = ?').run(row.id);
 
   // Riwayat untuk LLM.
   const history = (
@@ -819,6 +819,9 @@ chat.post('/stream', async (c) => {
         toolTrace,
         thinking: thinkingText || null,
         files: attached,
+        // Id server pesan asisten — feedback 👍👎 (T10 #5) butuh id nyata
+        // untuk PUT /api/chats/messages/:id/feedback tanpa re-fetch.
+        messageId: Number(lastId.lastInsertRowid),
       }),
     });
    } catch (err) {

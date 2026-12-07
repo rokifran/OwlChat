@@ -20,6 +20,9 @@ import {
   Copy,
   Check,
   ChevronDown,
+  RefreshCw,
+  ThumbsUp,
+  ThumbsDown,
 } from 'lucide-react';
 import { useChat, EMPTY_STREAM } from '../contexts/ChatContext';
 import { useLang } from '../contexts/LanguageContext';
@@ -27,6 +30,7 @@ import ModelSelect from './ModelSelect';
 import EffortSelect from './EffortSelect';
 import Markdown from './Markdown';
 import './chat.css';
+import Toast from './Toast';
 
 // Peta ekstensi nama file → ikon lucide. Dipakai bubble .msg-file dan kartu
 // composer (.chat-file-card) — sengaja satu tempat supaya tidak duplikasi.
@@ -172,18 +176,24 @@ function ThoughtSteps({
 export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
   const {
     messages,
+    loadingChat,
     streams,
     send,
     stopStream,
     activeChatId,
+    regenerate,
+    editAndResend,
     quotaWarning,
     quotaBlocked,
     dismissQuotaWarning,
     pendingFiles,
     addFiles,
+    setFeedback,
     removePendingFile,
     uploadError,
     dismissUploadError,
+    restoreChat,
+    restoreDeletedChat,
     setPreviewFile,
   } = useChat();
   // Stream chat aktif — chat lain tetap streaming di background tanpa bocor
@@ -191,6 +201,26 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
   const stream = (activeChatId != null ? streams[activeChatId] : undefined) ?? EMPTY_STREAM;
   const { t } = useLang();
   const [input, setInput] = useState('');
+  // Dropzone overlay: true saat file sedang diseret di atas area chat.
+  // Banner offline (T10 #2) — draf tersimpan saat submit offline, direstore saat online.
+  const [offline, setOffline] = useState(() => !navigator.onLine);
+  useEffect(() => {
+    const on = () => {
+      setOffline(false);
+      const draft = sessionStorage.getItem('owlchat_draft');
+      if (draft) {
+        setInput(draft);
+        sessionStorage.removeItem('owlchat_draft');
+      }
+    };
+    const off = () => setOffline(true);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
   // Dropzone overlay: true saat file sedang diseret di atas area chat.
   const [dragging, setDragging] = useState(false);
   // Lampiran tautan & pin skill dikelola di context (dipakai saat kirim).
@@ -238,7 +268,15 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     };
   }, [plusOpen]);
 
-  // ---- Checkpoint navigasi pesan user (ala DeepSeek/Qwen) ----
+  // Regenerasi (T10 #3): asisten terakhir yang tersimpan (id > 0) —
+  // bubble streaming lokal (id negatif) tidak bisa diregenerasi.
+  const lastAssistantId = useMemo(
+    () => messages.filter((m) => m.role === 'assistant' && m.id > 0).at(-1)?.id,
+    [messages]
+  );
+  // Edit pesan user (T10 #4): klik bubble → textarea → Simpan & kirim ulang.
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingDraft, setEditingDraft] = useState('');
   const checkpoints = useMemo(
     () => messages.filter((m) => m.role === 'user'),
     [messages]
@@ -310,7 +348,11 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
       setSendBlocked(true);
       return;
     }
-    setSendBlocked(false);
+    if (!navigator.onLine) {
+      // Submit offline: simpan draf, jangan kirim. Direstore saat kembali online.
+      sessionStorage.setItem('owlchat_draft', input);
+      return;
+    }
     setInput('');
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
     await send(content);
@@ -382,6 +424,13 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
           </button>
         </div>
       )}
+      {offline && (
+        <div className="chat-banner chat-banner-offline" role="status">
+          <span>
+            <TriangleAlert className="icon" size={15} aria-hidden="true" /> {t('chat.offline')}
+          </span>
+        </div>
+      )}
       <div
         className="chat-scroll"
         ref={scrollRef}
@@ -415,6 +464,13 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                 </button>
               ))}
             </div>
+          </div>
+        )}
+        {loadingChat && (
+          <div className="chat-skel-group" aria-busy="true">
+            <div className="chat-skel" style={{ width: '72%' }} />
+            <div className="chat-skel" style={{ width: '60%' }} />
+            <div className="chat-skel" style={{ width: '48%' }} />
           </div>
         )}
         {messages.map((m) => {
@@ -455,7 +511,54 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                 </div>
               ) : null}
               {m.role === 'user' ? (
-                <div className="msg-user-text">{m.content}</div>
+                editingId === m.id ? (
+                  <div className="msg-edit">
+                    <textarea
+                      className="msg-edit-input"
+                      autoFocus
+                      value={editingDraft}
+                      onChange={(e) => setEditingDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') setEditingId(null);
+                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          const id = editingId;
+                          const draft = editingDraft.trim();
+                          setEditingId(null);
+                          if (id != null && draft) void editAndResend(id, draft);
+                        }
+                      }}
+                    />
+                    <div className="msg-edit-actions">
+                      <button
+                        type="button"
+                        className="msg-action"
+                        onClick={() => {
+                          const id = editingId;
+                          const draft = editingDraft.trim();
+                          setEditingId(null);
+                          if (id != null && draft) void editAndResend(id, draft);
+                        }}
+                      >
+                        {t('msg.editSave')}
+                      </button>
+                      <button type="button" className="msg-action" onClick={() => setEditingId(null)}>
+                        {t('msg.editCancel')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="msg-user-text msg-user-editable"
+                    onClick={() => {
+                      setEditingId(m.id);
+                      setEditingDraft(m.content);
+                    }}
+                  >
+                    {m.content}
+                  </button>
+                )
               ) : (
                 <>
                   {(m.toolCalls?.length || m.thinking) && (
@@ -484,6 +587,40 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                   ))}
                   <UsageFooter model={m.model} usage={m.usage} toolCalls={m.toolCalls} />
                   <MessageActions content={m.content} />
+                  {m.id === lastAssistantId && (
+                    <button
+                      type="button"
+                      className="msg-action"
+                      onClick={() => void regenerate()}
+                      aria-label={t('msg.regenerate')}
+                    >
+                      <RefreshCw size={13} aria-hidden="true" /> {t('msg.regenerate')}
+                    </button>
+                  )}
+                  {m.id > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        className={`msg-action msg-fb${m.feedback === 'up' ? ' msg-fb-on' : ''}`}
+                        aria-pressed={m.feedback === 'up'}
+                        aria-label={t('msg.fbUp')}
+                        title={t('msg.fbUp')}
+                        onClick={() => void setFeedback(m.id, 'up')}
+                      >
+                        <ThumbsUp size={13} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className={`msg-action msg-fb${m.feedback === 'down' ? ' msg-fb-on' : ''}`}
+                        aria-pressed={m.feedback === 'down'}
+                        aria-label={t('msg.fbDown')}
+                        title={t('msg.fbDown')}
+                        onClick={() => void setFeedback(m.id, 'down')}
+                      >
+                        <ThumbsDown size={13} aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
                 </>
               )}
             </div>
@@ -538,6 +675,14 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
         >
           <ChevronDown size={18} aria-hidden="true" />
         </button>
+      )}
+      {restoreChat && (
+        <Toast
+          message={t('chat.deletedToast')}
+          actionLabel={t('chat.undo')}
+          onAction={() => void restoreDeletedChat()}
+          onDone={() => undefined}
+        />
       )}
       <form className="chat-inputbar" onSubmit={onSubmit}>
         {(pendingFiles.length > 0 || pendingLink || pinned.length > 0) && (

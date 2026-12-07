@@ -63,8 +63,12 @@ chats.get('/:id', (c) => {
   const chat = ownChat(Number(c.req.param('id')), c.get('user').id);
   if (!chat) return c.json({ error: 'Tidak ditemukan' }, 404);
   const messages = db
-    .prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY id')
-    .all(chat.id) as MessageRow[];
+    .prepare(
+      `SELECT m.*, fb.value AS feedback FROM messages m
+       LEFT JOIN message_feedback fb ON fb.message_id = m.id
+       WHERE m.chat_id = ? ORDER BY m.id`
+    )
+    .all(chat.id) as (MessageRow & { feedback: 'up' | 'down' | null })[];
   // Peta file milik user (file_ids disimpan sebagai JSON array id).
   const fileMap = new Map(
     (
@@ -94,6 +98,7 @@ chats.get('/:id', (c) => {
         : [],
       createdAt: m.created_at,
       link: m.link ?? null,
+      feedback: m.feedback ?? null,
     })),
     // Skill yang dipin ke percakapan ini (dipilih lewat menu + di chat).
     skills: db
@@ -151,6 +156,107 @@ chats.delete('/:id', (c) => {
   db.prepare('DELETE FROM messages WHERE chat_id = ?').run(chat.id);
   db.prepare('DELETE FROM chats WHERE id = ?').run(chat.id);
   return c.json({ ok: true });
+});
+
+// Hapus satu pesan (milik user itu, dari chat milik user itu). Dipakai
+// Regenerasi (pesan asisten terakhir, T10 #3) dan Edit pesan (buang sisa
+// setelah pesan yang diedit, T10 #4). Tanpa cek role di endpoint — frontend
+// yang memutus; pesan user ikut boleh dihapus untuk #4.
+chats.delete('/messages/:id', (c) => {
+  const msg = db
+    .prepare(
+      `SELECT m.id FROM messages m JOIN chats c ON c.id = m.chat_id
+       WHERE m.id = ? AND c.user_id = ?`
+    )
+    .get(Number(c.req.param('id')), c.get('user').id) as { id: number } | undefined;
+  if (!msg) return c.json({ error: 'Tidak ditemukan' }, 404);
+  db.prepare('DELETE FROM messages WHERE id = ?').run(msg.id);
+  return c.json({ ok: true });
+});
+
+// Ubah isi pesan (milik user itu) — dipakai Edit pesan user (T10 #4).
+// Frontend membuang pesan setelahnya via DELETE /messages/:id di atas.
+chats.patch('/messages/:id', async (c) => {
+  const msg = db
+    .prepare(
+      `SELECT m.id FROM messages m JOIN chats c ON c.id = m.chat_id
+       WHERE m.id = ? AND c.user_id = ?`
+    )
+    .get(Number(c.req.param('id')), c.get('user').id) as { id: number } | undefined;
+  if (!msg) return c.json({ error: 'Tidak ditemukan' }, 404);
+  const body = await c.req.json<{ content?: string }>().catch(() => null);
+  if (!body?.content?.trim()) return c.json({ error: 'Content wajib diisi' }, 400);
+  db.prepare('UPDATE messages SET content = ? WHERE id = ?').run(
+    body.content.trim(),
+    msg.id
+  );
+  return c.json({ ok: true });
+});
+
+// Umpan balik 👍👎 per pesan (T10 #5) — UPSERT satu nilai per pesan.
+chats.put('/messages/:id/feedback', async (c) => {
+  const msg = db
+    .prepare(
+      `SELECT m.id FROM messages m JOIN chats c ON c.id = m.chat_id
+       WHERE m.id = ? AND c.user_id = ?`
+    )
+    .get(Number(c.req.param('id')), c.get('user').id) as { id: number } | undefined;
+  if (!msg) return c.json({ error: 'Tidak ditemukan' }, 404);
+  const body = await c.req.json<{ value?: string }>().catch(() => null);
+  if (body?.value !== 'up' && body?.value !== 'down') {
+    return c.json({ error: 'value wajib up atau down' }, 400);
+  }
+  db.prepare(
+    `INSERT INTO message_feedback (message_id, value) VALUES (?, ?)
+     ON CONFLICT(message_id) DO UPDATE SET value = excluded.value`
+  ).run(msg.id, body.value);
+  return c.json({ ok: true });
+});
+
+// Restore hapus chat (T10 #6): insert ulang snapshot pesan dalam satu
+// transaksi. Hanya dipakai klien untuk fitur Urungkan — chat baru + judul
+// asli + semua pesan.
+chats.post('/:id/messages/bulk', async (c) => {
+  const chat = ownChat(Number(c.req.param('id')), c.get('user').id);
+  if (!chat) return c.json({ error: 'Tidak ditemukan' }, 404);
+  const body = await c.req
+    .json<{
+      messages?: {
+        role: string;
+        content: string;
+        model?: string | null;
+        usage_json?: string | null;
+        tool_calls_json?: string | null;
+        thinking?: string | null;
+        file_ids?: string | null;
+        link?: string | null;
+        created_at?: string;
+      }[];
+    }>()
+    .catch(() => null);
+  const msgs = body?.messages ?? [];
+  if (!msgs.length) return c.json({ error: 'messages wajib diisi' }, 400);
+  const insert = db.prepare(
+    `INSERT INTO messages (chat_id, role, content, model, usage_json, tool_calls_json, thinking, file_ids, link, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  db.transaction(() => {
+    for (const m of msgs) {
+      insert.run(
+        chat.id,
+        m.role,
+        m.content,
+        m.model ?? null,
+        m.usage_json ?? null,
+        m.tool_calls_json ?? null,
+        m.thinking ?? null,
+        m.file_ids ?? null,
+        m.link ?? null,
+        m.created_at ?? new Date().toISOString()
+      );
+    }
+  })();
+  return c.json({ ok: true }, 201);
 });
 
 export default chats;
