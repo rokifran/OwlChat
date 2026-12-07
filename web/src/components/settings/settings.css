@@ -1,9 +1,107 @@
-/* Hub Pengaturan (T09): sub-nav kiri + konten kanan; mobile nav jadi baris chip. */
+/* Hub Pengaturan (T09) sebagai modal besar (T29).
+   Desktop: kartu mengambang hampir penuh layar. Mobile (<768px): sheet penuh.
+   Semua warna dari token — tanpa hex/rgba (aturan v2 #3). */
+.settings-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  inline-size: min(1200px, 94vw);
+  block-size: min(900px, 92dvh);
+  max-inline-size: none;
+  max-block-size: none;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.settings-dialog::backdrop {
+  background: var(--overlay-backdrop);
+}
+
+/* Satu kartu fleksibel: header tetap, isi (nav + konten) mengisi sisa tinggi. */
 .settings {
-  flex: 1;
-  min-width: 0;
+  block-size: 100%;
   display: flex;
-  min-height: 0;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-shrink: 0;
+  padding: var(--space-4) var(--space-5);
+  border-block-end: 1px solid var(--border-color);
+  background: var(--bg-elevated);
+}
+
+.settings-head-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+/* Tile logo: latar aksen lembut, ikon SVG brand di atasnya. */
+.settings-owl {
+  inline-size: 40px;
+  block-size: 40px;
+  padding: var(--space-1);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  flex-shrink: 0;
+}
+
+.settings-head-text {
+  min-inline-size: 0;
+}
+
+.settings-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+
+.settings-subtitle {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.settings-close:hover {
+  background: var(--hover-tint);
+  color: var(--text-primary);
+}
+
+.settings-body {
+  flex: 1;
+  display: flex;
+  min-block-size: 0;
 }
 
 .settings-nav {
@@ -11,42 +109,30 @@
   flex-direction: column;
   gap: 1px;
   flex-shrink: 0;
-  inline-size: 220px;
+  inline-size: 240px;
   padding: var(--space-4) var(--space-2);
-  border-right: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  border-inline-end: 1px solid var(--border-color);
   overflow-y: auto;
 }
 
-.settings-back {
-  text-align: left;
-  background: none;
-  border: none;
-  border-radius: var(--radius-md);
-  color: var(--text-secondary);
-  font-size: var(--fs-sm);
-  padding: var(--space-2);
-  height: var(--touch-target);
-  cursor: pointer;
-  margin-bottom: var(--space-2);
-}
-
-.settings-back:hover {
-  background: var(--hover-tint);
-  color: var(--text-primary);
+.settings-nav-row {
+  display: contents;
 }
 
 .settings-nav-btn {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  text-align: left;
+  text-align: start;
   background: none;
   border: none;
   border-radius: var(--radius-md);
   color: var(--text-secondary);
   font-size: var(--fs-sm);
-  padding: var(--space-2);
-  height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  block-size: var(--touch-target);
   cursor: pointer;
 }
 
@@ -55,22 +141,61 @@
   color: var(--text-primary);
 }
 
-/* Penanda aktif non-warna (v2): latar pill + teks tebal + aria-current. */
+/* Penanda aktif non-warna (v2): latar + tebal + garis aksen + aria-current. */
 .settings-nav-btn.active {
-  background: var(--sidebar-active-pill);
+  background: var(--bg-tertiary);
   color: var(--text-primary);
   font-weight: var(--fw-semibold);
 }
 
-/* Baris chip — display: contents di desktop (anak langsung ke nav kolom). */
-.settings-nav-row {
-  display: contents;
+.settings-nav-btn.active::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 25%;
+  block-size: 50%;
+  inline-size: 3px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+/* Footer nav: identitas pemilik pengaturan. */
+.settings-nav-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-start: auto;
+  padding: var(--space-3);
+  border-block-start: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  min-inline-size: 0;
+}
+
+.settings-nav-username {
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-nav-role {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
 }
 
 .settings-content {
   flex: 1;
-  min-width: 0;
+  min-inline-size: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-6) var(--space-5);
 }
 
@@ -78,23 +203,46 @@
   flex: none;
   overflow: visible;
   padding: 0;
-  max-width: var(--content-max);
+  margin: 0;
+  max-inline-size: var(--content-max);
 }
 
 @media (max-width: 767px) {
-  .settings {
+  /* Sheet penuh — 95% di layar kecil hanya memakan ruang tanpa konteks. */
+  .settings-dialog {
+    inline-size: 100dvw;
+    block-size: 100dvh;
+    border: none;
+    border-radius: 0;
+  }
+
+  .settings-head {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .settings-owl {
+    inline-size: 32px;
+    block-size: 32px;
+  }
+
+  .settings-title {
+    font-size: var(--fs-md);
+  }
+
+  .settings-body {
     flex-direction: column;
   }
 
-  /* Nav mobile (T18 tindak lanjut): satu baris scroll horizontal — hemat
-     ruang vertikal. Grup heading disembunyikan; pemisah admin jadi garis.
-     Cue tepi: gradien cover (local = ikut digulir) + fade (scroll = tetap)
-     dari token, tanpa hex mentah. */
+  /* Nav mobile (T18): satu baris scroll horizontal — hemat ruang vertikal.
+     Grup heading disembunyikan; pemisah admin jadi garis. Cue tepi: gradien
+     cover (local = ikut digulir) + fade (scroll = tetap) dari token. */
   .settings-nav {
     inline-size: auto;
-    border-right: none;
-    border-bottom: 1px solid var(--border-color);
+    max-block-size: none;
+    border-inline-end: none;
+    border-block-end: 1px solid var(--border-color);
     padding: var(--space-1) var(--space-2);
+    overflow: visible;
   }
 
   .settings-nav-row {
@@ -117,16 +265,19 @@
     display: none;
   }
 
-  .settings-back {
-    width: 100%;
-    margin-bottom: var(--space-1);
-  }
-
   .settings-nav-btn {
-    height: var(--touch-target);
     padding-inline: var(--space-3);
     flex-shrink: 0;
     scroll-snap-align: start;
+  }
+
+  /* Garis aksen aktif ikut horizontal. */
+  .settings-nav-btn.active::before {
+    inset-block-start: auto;
+    inset-block-end: 0;
+    inset-inline-start: 25%;
+    inline-size: 50%;
+    block-size: 3px;
   }
 
   /* Heading grup sembunyi di mobile; pemisah admin jadi garis vertikal.
@@ -147,7 +298,12 @@
     padding: 0;
   }
 
+  .settings-nav-user {
+    display: none;
+  }
+
   .settings-content {
     padding: var(--space-4) var(--space-3);
+    padding-block-end: calc(var(--space-4) + env(safe-area-inset-bottom));
   }
 }

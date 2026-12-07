@@ -77,7 +77,10 @@ function Shell() {
         <Sidebar page={page} setPage={setPage} collapsed={collapsed} onToggleCollapse={toggleCollapse} />
       </div>
       <div className="app-main">
-        {page === 'chat' && <ChatArea onOpenMenu={() => setMenuOpen(true)} />}
+        {/* Chat tetap mounted saat pengaturan terbuka (T29): modal menutupi,
+            posisi scroll & stream aktif tidak hilang saat ditutup. */}
+        <ChatArea onOpenMenu={() => setMenuOpen(true)} />
+        <PreviewArea />
         {page.startsWith('settings:') && (
           <SettingsHub
             section={page.slice('settings:'.length)}
@@ -85,7 +88,6 @@ function Shell() {
             onNavigate={(key) => setPage(`settings:${key}`)}
           />
         )}
-        {page === 'chat' && <PreviewArea />}
       </div>
     </div>
   );

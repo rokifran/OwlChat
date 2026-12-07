@@ -103,64 +103,66 @@ export function McpAdmin() {
 
   return (
     <>
-      <table className="usage-table">
-        <thead>
-          <tr>
-            <th>{t('mcp.thName')}</th>
-            <th>{t('mcp.thCommand')}</th>
-            <th>{t('mcp.thCred')}</th>
-            <th>{t('mcp.thUsers')}</th>
-            <th>{t('mcp.thActions')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {servers.map((s) => {
-            const n = (() => {
-              try {
-                return (JSON.parse(s.credentials_json || '[]') as CredentialField[]).length;
-              } catch {
-                return 0;
-              }
-            })();
-            return (
-              <tr key={s.id}>
-                <td>{s.name}</td>
-                <td className="usage-mono">
-                  {s.command}
-                  {s.remote && (
-                    <span className="usage-ok" title={t('mcp.remoteTitle')}>
-                      {' '}
-                      · {t('mcp.remote')}
-                    </span>
-                  )}
-                </td>
-                <td>{n > 0 ? t('mcp.fields', { n }) : '-'}</td>
-                <td>{s.enabled_count}</td>
-                <td className="usage-actions">
-                  <button className="usage-icon-btn" aria-label={t('mcp.editAria', { name: s.name })} title={t('edit')} onClick={() => startEdit(s)}>
-                    <Pencil size={14} aria-hidden="true" />
-                  </button>
-                  <button
-                    className="usage-danger usage-icon-btn"
-                    aria-label={t('mcp.deleteAria', { name: s.name })}
-                    title={t('delete')}
-                    onClick={() => setHapusTarget(s)}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                  </button>
+      <div className="usage-table-wrap">
+        <table className="usage-table">
+          <thead>
+            <tr>
+              <th>{t('mcp.thName')}</th>
+              <th>{t('mcp.thCommand')}</th>
+              <th>{t('mcp.thCred')}</th>
+              <th>{t('mcp.thUsers')}</th>
+              <th>{t('mcp.thActions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {servers.map((s) => {
+              const n = (() => {
+                try {
+                  return (JSON.parse(s.credentials_json || '[]') as CredentialField[]).length;
+                } catch {
+                  return 0;
+                }
+              })();
+              return (
+                <tr key={s.id}>
+                  <td>{s.name}</td>
+                  <td className="usage-mono">
+                    {s.command}
+                    {s.remote && (
+                      <span className="usage-ok" title={t('mcp.remoteTitle')}>
+                        {' '}
+                        · {t('mcp.remote')}
+                      </span>
+                    )}
+                  </td>
+                  <td>{n > 0 ? t('mcp.fields', { n }) : '-'}</td>
+                  <td>{s.enabled_count}</td>
+                  <td className="usage-actions">
+                    <button className="usage-icon-btn" aria-label={t('mcp.editAria', { name: s.name })} title={t('edit')} onClick={() => startEdit(s)}>
+                      <Pencil size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      className="usage-danger usage-icon-btn"
+                      aria-label={t('mcp.deleteAria', { name: s.name })}
+                      title={t('delete')}
+                      onClick={() => setHapusTarget(s)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+            {servers.length === 0 && (
+              <tr>
+                <td colSpan={5} className="usage-empty">
+                  {t('mcp.empty')}
                 </td>
               </tr>
-            );
-          })}
-          {servers.length === 0 && (
-            <tr>
-              <td colSpan={5} className="usage-empty">
-                {t('mcp.empty')}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+            )}
+          </tbody>
+        </table>
+      </div>
       <form className="usage-form" onSubmit={add}>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('mcp.phName')} />
         <input
@@ -187,43 +189,45 @@ export function McpAdmin() {
         )}
       </form>
       <h4 className="usage-subtitle">{t('mcp.connTitle')}</h4>
-      <table className="usage-table">
-        <thead>
-          <tr>
-            <th>{t('mcp.thConnUser')}</th>
-            <th>{t('mcp.thServer')}</th>
-            <th>{t('mcp.thStatus')}</th>
-            <th>{t('mcp.thTools')}</th>
-            <th>{t('mcp.thLast')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {conns.map((k) => (
-            <tr key={`${k.userId}:${k.serverId}`}>
-              <td>{k.username}</td>
-              <td>{k.serverName}</td>
-              <td>
-                {k.error ? (
-                  <span className="usage-over" title={k.error}>
-                    {t('failed')}
-                  </span>
-                ) : (
-                  <span className="usage-ok">{t('connected')}</span>
-                )}
-              </td>
-              <td>{k.error ? '—' : k.tools}</td>
-              <td>{k.error ? '—' : ago(k.lastUsed)}</td>
-            </tr>
-          ))}
-          {conns.length === 0 && (
+      <div className="usage-table-wrap">
+        <table className="usage-table">
+          <thead>
             <tr>
-              <td colSpan={5} className="usage-empty">
-                {t('mcp.connEmpty')}
-              </td>
+              <th>{t('mcp.thConnUser')}</th>
+              <th>{t('mcp.thServer')}</th>
+              <th>{t('mcp.thStatus')}</th>
+              <th>{t('mcp.thTools')}</th>
+              <th>{t('mcp.thLast')}</th>
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {conns.map((k) => (
+              <tr key={`${k.userId}:${k.serverId}`}>
+                <td>{k.username}</td>
+                <td>{k.serverName}</td>
+                <td>
+                  {k.error ? (
+                    <span className="usage-over" title={k.error}>
+                      {t('failed')}
+                    </span>
+                  ) : (
+                    <span className="usage-ok">{t('connected')}</span>
+                  )}
+                </td>
+                <td>{k.error ? '—' : k.tools}</td>
+                <td>{k.error ? '—' : ago(k.lastUsed)}</td>
+              </tr>
+            ))}
+            {conns.length === 0 && (
+              <tr>
+                <td colSpan={5} className="usage-empty">
+                  {t('mcp.connEmpty')}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       <div className="usage-cred-editor">
         <div className="usage-cred-editor-head">
           <strong>{t('mcp.credForUser')}</strong>

@@ -118,77 +118,79 @@ export function SkillsAdmin() {
 
   return (
     <>
-      <table className="usage-table">
-        <thead>
-          <tr>
-            <th>{t('skill.thName')}</th>
-            <th>{t('skill.thDesc')}</th>
-            <th>{t('skill.thFile')}</th>
-            <th>{t('skill.thUsers')}</th>
-            <th>{t('skill.thStatus')}</th>
-            <th>{t('skill.thActions')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {skills.map((s) => (
-            <tr key={s.id} className="usage-skill-row">
-              <td className="usage-mono">{s.name}</td>
-              <td className="usage-skill-desc" title={s.description}>
-                <span className="usage-clamp">{s.description || '—'}</span>
-              </td>
-              <td>
-                <span className="usage-skill-files">
-                  {s.files} file
-                  {s.hasScripts && (
-                    <span
-                      className="usage-pill warn"
-                      title={t('skill.scriptTitle')}
-                    >
-                      <TriangleAlert className="icon" size={11} aria-hidden="true" /> {t('skill.script')}
-                    </span>
-                  )}
-                </span>
-              </td>
-              <td>{s.enabled_count}</td>
-              <td>
-                <span className={`usage-pill ${s.enabled === 1 ? 'on' : 'off'}`}>
-                  {s.enabled === 1 ? t('on') : t('off')}
-                </span>
-              </td>
-              <td className="usage-actions">
-                {/* Aktifkan/Matikan = switch; label status pill di kolom Status tetap. */}
-                <label className="usage-switch" title={s.enabled === 1 ? t('skill.off') : t('skill.on')}>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={s.enabled === 1}
-                    aria-label={t('skill.switchAria', {
-                      action: s.enabled === 1 ? t('skill.off') : t('skill.on'),
-                      name: s.name,
-                    })}
-                    onChange={() => void toggle(s)}
-                  />
-                </label>
-                <button
-                  className="usage-danger usage-icon-btn"
-                  aria-label={t('skill.deleteAria', { name: s.name })}
-                  title={t('delete')}
-                  onClick={() => setHapusTarget(s)}
-                >
-                  <Trash2 size={14} aria-hidden="true" />
-                </button>
-              </td>
-            </tr>
-          ))}
-          {skills.length === 0 && (
+      <div className="usage-table-wrap">
+        <table className="usage-table">
+          <thead>
             <tr>
-              <td colSpan={6} className="usage-empty">
-                {t('skill.empty')}
-              </td>
+              <th>{t('skill.thName')}</th>
+              <th>{t('skill.thDesc')}</th>
+              <th>{t('skill.thFile')}</th>
+              <th>{t('skill.thUsers')}</th>
+              <th>{t('skill.thStatus')}</th>
+              <th>{t('skill.thActions')}</th>
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {skills.map((s) => (
+              <tr key={s.id} className="usage-skill-row">
+                <td className="usage-mono">{s.name}</td>
+                <td className="usage-skill-desc" title={s.description}>
+                  <span className="usage-clamp">{s.description || '—'}</span>
+                </td>
+                <td>
+                  <span className="usage-skill-files">
+                    {s.files} file
+                    {s.hasScripts && (
+                      <span
+                        className="usage-pill warn"
+                        title={t('skill.scriptTitle')}
+                      >
+                        <TriangleAlert className="icon" size={11} aria-hidden="true" /> {t('skill.script')}
+                      </span>
+                    )}
+                  </span>
+                </td>
+                <td>{s.enabled_count}</td>
+                <td>
+                  <span className={`usage-pill ${s.enabled === 1 ? 'on' : 'off'}`}>
+                    {s.enabled === 1 ? t('on') : t('off')}
+                  </span>
+                </td>
+                <td className="usage-actions">
+                  {/* Aktifkan/Matikan = switch; label status pill di kolom Status tetap. */}
+                  <label className="usage-switch" title={s.enabled === 1 ? t('skill.off') : t('skill.on')}>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={s.enabled === 1}
+                      aria-label={t('skill.switchAria', {
+                        action: s.enabled === 1 ? t('skill.off') : t('skill.on'),
+                        name: s.name,
+                      })}
+                      onChange={() => void toggle(s)}
+                    />
+                  </label>
+                  <button
+                    className="usage-danger usage-icon-btn"
+                    aria-label={t('skill.deleteAria', { name: s.name })}
+                    title={t('delete')}
+                    onClick={() => setHapusTarget(s)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {skills.length === 0 && (
+              <tr>
+                <td colSpan={6} className="usage-empty">
+                  {t('skill.empty')}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       <div className="usage-skill-forms">
       <form className="usage-skill-form" onSubmit={installRepo}>
         <label>

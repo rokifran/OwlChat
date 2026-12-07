@@ -137,18 +137,20 @@ export function AdminUpdate() {
         <RefreshCw className="icon" size={18} aria-hidden="true" /> {t('set.update')}
       </h2>
       {error && <p className="usage-error">{error}</p>}
-      <table className="usage-table" style={{ marginTop: 'var(--space-3)' }}>
-        <tbody>
-          <tr>
-            <th scope="row">{t('set.updateLocal')}</th>
-            <td>{ver?.local ?? '…'}</td>
-          </tr>
-          <tr>
-            <th scope="row">{t('set.updateLatest')}</th>
-            <td>{ver?.latest ?? t('set.updateNoLatest')}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div className="usage-table-wrap">
+        <table className="usage-table" style={{ marginTop: 'var(--space-3)' }}>
+          <tbody>
+            <tr>
+              <th scope="row">{t('set.updateLocal')}</th>
+              <td>{ver?.local ?? '…'}</td>
+            </tr>
+            <tr>
+              <th scope="row">{t('set.updateLatest')}</th>
+              <td>{ver?.latest ?? t('set.updateNoLatest')}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p className="usage-dialog-hint">{t('set.updateNote')}</p>
       {banner}
       <div className="usage-actions" style={{ marginTop: 'var(--space-3)' }}>

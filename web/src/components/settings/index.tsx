@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLang, type Key } from '../../contexts/LanguageContext';
 import {
@@ -9,8 +9,10 @@ import {
   RefreshCw,
   Search,
   Server,
+  UserRound,
   Users,
   Wrench,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { MyUsage } from './Pemakaian';
@@ -77,8 +79,9 @@ const SECTIONS: Section[] = [
   { key: 'admin-update', label: 'set.update', icon: RefreshCw, adminOnly: true, render: () => <AdminUpdate /> },
 ];
 
-// Grup nav (T18): pemisah pengaturan user vs pengaturan admin — heading label,
-// bukan garis saja, supaya makna terbaca screen reader.
+// Hub Pengaturan (T09) sebagai modal besar (T29): <dialog> native — focus trap,
+// Esc, backdrop, dan background inert gratis. Chat di belakang tetap mounted.
+// Grup nav (T18): heading "Umum"/"Admin" supaya makna terbaca screen reader.
 export default function SettingsHub({
   section,
   onBack,
@@ -90,13 +93,44 @@ export default function SettingsHub({
 }) {
   const { user } = useAuth();
   const { t } = useLang();
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  // Esc milik dialog internal (konfirmasi/form admin) tidak boleh menutup modal.
+  const escWasInner = useRef(false);
   const sections = SECTIONS.filter((s) => !s.adminOnly || user?.isAdmin);
   const current = sections.find((s) => s.key === section) ?? sections[0]!;
-  // Mobile: nav satu baris scroll — chip aktif selalu digeser ke tengah.
-  const navRef = useRef<HTMLElement>(null);
 
+  // Buka modal sekali saat mount; tutup → fokus balik ke pemicu. Pemicu bisa
+  // sudah unmount (item popover) — fallback ke tombol user sidebar.
+  useEffect(() => {
+    const d = dialogRef.current;
+    const raw = document.activeElement as HTMLElement | null;
+    // Pemicu dari popover sudah unmount saat efek ini jalan → activeElement
+    // jatuh ke <body>; jangan simpan body, pakai fallback tombol sidebar.
+    const prev = raw && raw !== document.body ? raw : null;
+    if (d && !d.open) {
+      d.showModal();
+      // Fokus awal di bagian yang sedang dibuka (bukan tombol tutup bawaan
+      // <dialog> — cincin fokus di X terlihat seperti tombol rusak).
+      d.querySelector<HTMLElement>('.settings-nav-btn.active')?.focus();
+    }
+    return () => {
+      // setTimeout (bukan rAF): Chromium melepas status inert background
+      // beberapa tick setelah dialog di-unmount; focus() saat masih inert
+      // diabaikan dan fokus jatuh ke <body>.
+      setTimeout(() => {
+        const target = prev?.isConnected ? prev : document.querySelector<HTMLElement>('.sidebar-user-btn');
+        target?.focus();
+      }, 0);
+    };
+  }, []);
+
+  // Mobile: nav satu baris scroll — chip aktif selalu digeser ke tengah.
   useEffect(() => {
     navRef.current?.querySelector('.active')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    contentRef.current?.scrollTo({ top: 0 });
   }, [current.key]);
 
   // Render nav per kelompok: user sections dulu, admin setelah label Admin.
@@ -125,20 +159,63 @@ export default function SettingsHub({
   }
 
   return (
-    <div className="settings">
-      <nav className="settings-nav" aria-label={t('set.navAria')} ref={navRef}>
-        <button className="settings-back" onClick={onBack}>
-          {t('set.back')}
-        </button>
-        {/* Baris chip — di mobile jadi scroll horizontal sendiri. */}
-        <div className="settings-nav-row">
-          <span className="usage-nav-group" aria-hidden="true">
-            {t('set.groupUser')}
-          </span>
-          {nav}
+    <dialog
+      className="settings-dialog"
+      aria-labelledby={titleId}
+      ref={dialogRef}
+      onKeyDown={(e) => {
+        // React root listener jalan sebelum handler window milik dialog
+        // internal — overlay masih terlihat saat flag dicatat.
+        if (e.key === 'Escape') escWasInner.current = !!dialogRef.current?.querySelector('.usage-overlay');
+      }}
+      onCancel={(e) => {
+        // Cancel native datang setelah handler Escape internal menutup
+        // overlay-nya, jadi pakai flag dari keydown, bukan DOM saat itu.
+        if (escWasInner.current) {
+          e.preventDefault();
+          return;
+        }
+        onBack();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onBack();
+      }}
+    >
+      <div className="settings">
+        <header className="settings-head">
+          <div className="settings-head-brand">
+            <img className="settings-owl" src="/owlchat-icon.svg" alt="" aria-hidden="true" />
+            <div className="settings-head-text">
+              <h2 className="settings-title" id={titleId}>{t('set.title')}</h2>
+              <p className="settings-subtitle">{t('set.subtitle')}</p>
+            </div>
+          </div>
+          <button type="button" className="settings-close" onClick={onBack} aria-label={t('close')} title={t('close')}>
+            <X size={18} aria-hidden="true" />
+          </button>
+        </header>
+        <div className="settings-body">
+          <nav className="settings-nav" aria-label={t('set.navAria')} ref={navRef}>
+            {/* Baris chip — di mobile jadi scroll horizontal sendiri. */}
+            <div className="settings-nav-row">
+              <span className="usage-nav-group" aria-hidden="true">
+                {t('set.groupUser')}
+              </span>
+              {nav}
+            </div>
+            {user && (
+              <div className="settings-nav-user" aria-hidden="true">
+                <UserRound className="icon" size={16} />
+                <span className="settings-nav-username">{user.username}</span>
+                <span className="settings-nav-role">
+                  {user.isAdmin ? t('set.groupAdmin') : t('set.roleUser')}
+                </span>
+              </div>
+            )}
+          </nav>
+          <div className="settings-content" ref={contentRef}>{current.render()}</div>
         </div>
-      </nav>
-      <div className="settings-content">{current.render()}</div>
-    </div>
+      </div>
+    </dialog>
   );
 }

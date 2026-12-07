@@ -16,56 +16,58 @@ export function MyUsage() {
   }, []);
   if (!data) return <p className="usage-empty">{t('loading')}</p>;
   return (
-    <table className="usage-table">
-      <thead>
-        <tr>
-          <th>{t('usage.period')}</th>
-          <th>{t('usage.cost')}</th>
-          <th>{t('usage.usage')}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {(['daily', 'weekly', 'monthly'] as const).map((p) => {
-          const limit = data.limits[p] ?? 0;
-          const spent = data.spent[p] ?? 0;
-          const pct = limit ? (spent / limit) * 100 : null;
-          const period = t(PERIOD_KEY[p]);
-          return (
-            <tr key={p}>
-              <td>{period}</td>
-              <td>{usd(spent)}</td>
-              <td>
-                {pct == null ? (
-                  <span className="usage-ok">{t('up.noLimit')}</span>
-                ) : (
-                  <span className="usage-meter-cell">
-                    <span
-                      className={`usage-meter${pct >= 100 ? ' over' : ''}`}
-                      role="meter"
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={Math.round(pct)}
-                      aria-label={t('usage.meterAria', {
-                        period,
-                        spent: usd(spent),
-                        limit: usd(limit),
-                      })}
-                    >
+    <div className="usage-table-wrap">
+      <table className="usage-table">
+        <thead>
+          <tr>
+            <th>{t('usage.period')}</th>
+            <th>{t('usage.cost')}</th>
+            <th>{t('usage.usage')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(['daily', 'weekly', 'monthly'] as const).map((p) => {
+            const limit = data.limits[p] ?? 0;
+            const spent = data.spent[p] ?? 0;
+            const pct = limit ? (spent / limit) * 100 : null;
+            const period = t(PERIOD_KEY[p]);
+            return (
+              <tr key={p}>
+                <td>{period}</td>
+                <td>{usd(spent)}</td>
+                <td>
+                  {pct == null ? (
+                    <span className="usage-ok">{t('up.noLimit')}</span>
+                  ) : (
+                    <span className="usage-meter-cell">
                       <span
-                        className={`usage-meter-fill${pct >= 100 ? ' over' : pct >= 80 ? ' warn' : ''}`}
-                        style={{ inlineSize: `${Math.min(pct, 100)}%` }}
-                      />
+                        className={`usage-meter${pct >= 100 ? ' over' : ''}`}
+                        role="meter"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(pct)}
+                        aria-label={t('usage.meterAria', {
+                          period,
+                          spent: usd(spent),
+                          limit: usd(limit),
+                        })}
+                      >
+                        <span
+                          className={`usage-meter-fill${pct >= 100 ? ' over' : pct >= 80 ? ' warn' : ''}`}
+                          style={{ inlineSize: `${Math.min(pct, 100)}%` }}
+                        />
+                      </span>
+                      <span>
+                        {usd(spent)} / {usd(limit)} · {pct >= 100 ? t('usage.exhausted') : `${pct.toFixed(0)}%`}
+                      </span>
                     </span>
-                    <span>
-                      {usd(spent)} / {usd(limit)} · {pct >= 100 ? t('usage.exhausted') : `${pct.toFixed(0)}%`}
-                    </span>
-                  </span>
-                )}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }

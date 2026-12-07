@@ -220,6 +220,19 @@
   padding: 0;
 }
 
+/* Rail: kontainer nav dulu menyusut selebar ikon (align-items: center di
+   .sidebar) → tombol Chat 16×44. Paksa lebar penuh + tombol persegi 44×44. */
+.sidebar-collapsed .sidebar-nav {
+  inline-size: 100%;
+  align-items: center;
+}
+
+.sidebar-collapsed .sidebar-nav-btn {
+  inline-size: var(--touch-target);
+  block-size: var(--touch-target);
+  flex-shrink: 0;
+}
+
 .sidebar-collapsed .sidebar-user-btn {
   width: 100%;
   justify-content: center;
@@ -581,10 +594,8 @@
   font-weight: var(--fw-semibold);
 }
 
-/* Sembunyikan label teks di rail collapsed — sisa ruang kecil. */
-.sidebar-collapsed .user-pop-theme-label {
-  display: none;
-}
+/* Label tema/bahasa tetap tampil juga saat rail: popover mengambang 250px,
+   tidak berebut ruang sidebar (dulu label bahasa hilang di mode collapsed). */
 
 .user-pop-settings {
   display: inline-flex;

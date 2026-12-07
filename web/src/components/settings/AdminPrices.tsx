@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pencil, Trash2, TriangleAlert } from 'lucide-react';
 import ConfirmDialog from '../ConfirmDialog';
 import { useLang } from '../../contexts/LanguageContext';
+import { usd } from './shared';
 import '../usage.css';
 
 export function PriceEditor() {
@@ -96,45 +97,47 @@ export function PriceEditor() {
 
   return (
     <>
-      <table className="usage-table">
-        <thead>
-          <tr>
-            <th>{t('price.thModel')}</th>
-            <th>{t('price.thInput')}</th>
-            <th>{t('price.thOutput')}</th>
-            <th>{t('admin.thActions')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {prices.map((p) => (
-            <tr key={p.model} className={p.model === model.trim() ? 'usage-row-editing' : undefined}>
-              <td>{p.model}</td>
-              <td>${p.input_per_million}</td>
-              <td>${p.output_per_million}</td>
-              <td className="usage-actions">
-                <button className="usage-icon-btn" aria-label={t('price.editAria', { name: p.model })} title={t('edit')} onClick={() => edit(p)}>
-                  <Pencil size={14} aria-hidden="true" />
-                </button>
-                <button
-                  className="usage-danger usage-icon-btn"
-                  aria-label={t('price.deleteAria', { name: p.model })}
-                  title={t('delete')}
-                  onClick={() => setHapusTarget(p.model)}
-                >
-                  <Trash2 size={14} aria-hidden="true" />
-                </button>
-              </td>
-            </tr>
-          ))}
-          {prices.length === 0 && (
+      <div className="usage-table-wrap">
+        <table className="usage-table">
+          <thead>
             <tr>
-              <td colSpan={4} className="usage-empty">
-                {t('price.empty')}
-              </td>
+              <th>{t('price.thModel')}</th>
+              <th>{t('price.thInput')}</th>
+              <th>{t('price.thOutput')}</th>
+              <th>{t('admin.thActions')}</th>
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {prices.map((p) => (
+              <tr key={p.model} className={p.model === model.trim() ? 'usage-row-editing' : undefined}>
+                <td>{p.model}</td>
+                <td>{usd(p.input_per_million)}</td>
+                <td>{usd(p.output_per_million)}</td>
+                <td className="usage-actions">
+                  <button className="usage-icon-btn" aria-label={t('price.editAria', { name: p.model })} title={t('edit')} onClick={() => edit(p)}>
+                    <Pencil size={14} aria-hidden="true" />
+                  </button>
+                  <button
+                    className="usage-danger usage-icon-btn"
+                    aria-label={t('price.deleteAria', { name: p.model })}
+                    title={t('delete')}
+                    onClick={() => setHapusTarget(p.model)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {prices.length === 0 && (
+              <tr>
+                <td colSpan={4} className="usage-empty">
+                  {t('price.empty')}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       <form className="usage-form" onSubmit={save}>
         <input value={model} onChange={(e) => setModel(e.target.value)} placeholder={t('price.phModel')} />
         <input

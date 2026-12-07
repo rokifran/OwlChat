@@ -169,84 +169,86 @@ export function AdminUsers() {
         <button disabled={!name || !pass}>{t('admin.createUser')}</button>
       </form>
       {error && <p className="usage-error">{error}</p>}
-      <table className="usage-table">
-        <thead>
-          <tr>
-            <th>{t('admin.thUser')}</th>
-            <th>{t('admin.thTotal')}</th>
-            <th>{t('admin.thLimits')}</th>
-            <th>{t('admin.thModels')}</th>
-            <th>{t('admin.thStatus')}</th>
-            <th>{t('admin.thActions')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {users.map((u) => (
-            <tr key={u.id}>
-              <td>
-                {u.username}
-                {u.isAdmin && <Crown className="icon" size={13} aria-hidden="true" style={{ marginLeft: 6, verticalAlign: '-2px' }} />}
-              </td>
-              <td>{usd(u.spentTotalUsd)}</td>
-              <td className="usage-limits">
-                {u.limits.daily ? `$${u.limits.daily}` : '–'} / {u.limits.weekly ? `$${u.limits.weekly}` : '–'} /{' '}
-                {u.limits.monthly ? `$${u.limits.monthly}` : '–'}
-              </td>
-              <td>
-                {u.allowedModels ? `${u.allowedModels.length} model` : t('admin.all')}
-              </td>
-              <td>
-                <span className={u.isActive ? 'usage-ok' : 'usage-over'}>
-                  {u.isActive ? t('active') : t('frozen')}
-                </span>
-              </td>
-              <td className="usage-actions">
-                {/* Semua ikon (opsi a): switch status, Gauge batas, ListChecks model. */}
-                {!u.isAdmin && (
-                  <label className="usage-switch" title={u.isActive ? t('admin.freeze') : t('admin.activate')}>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      checked={u.isActive}
-                      aria-label={t('admin.switchAria', {
-                        action: u.isActive ? t('admin.freeze') : t('admin.activate'),
-                        name: u.username,
-                      })}
-                      onChange={() => void toggle(u)}
-                    />
-                  </label>
-                )}
-                <button
-                  className="usage-icon-btn"
-                  aria-label={t('admin.setLimitAria', { name: u.username })}
-                  title={t('admin.setLimit')}
-                  onClick={() => openLimit(u)}
-                >
-                  <Gauge size={14} aria-hidden="true" />
-                </button>
-                <button
-                  className="usage-icon-btn"
-                  aria-label={t('admin.setModelsAria', { name: u.username })}
-                  title={t('admin.setModels')}
-                  onClick={() => void openModels(u)}
-                >
-                  <ListChecks size={14} aria-hidden="true" />
-                </button>
-                {!u.isAdmin && (
-                  <button
-                    className="usage-danger usage-icon-btn"
-                    aria-label={t('admin.deleteAccAria', { name: u.username })}
-                    title={t('delete')}
-                    onClick={() => setHapusTarget(u)}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                  </button>
-                )}
-              </td>
+      <div className="usage-table-wrap">
+        <table className="usage-table">
+          <thead>
+            <tr>
+              <th>{t('admin.thUser')}</th>
+              <th>{t('admin.thTotal')}</th>
+              <th>{t('admin.thLimits')}</th>
+              <th>{t('admin.thModels')}</th>
+              <th>{t('admin.thStatus')}</th>
+              <th>{t('admin.thActions')}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {users.map((u) => (
+              <tr key={u.id}>
+                <td>
+                  {u.username}
+                  {u.isAdmin && <Crown className="icon" size={13} aria-hidden="true" style={{ marginLeft: 6, verticalAlign: '-2px' }} />}
+                </td>
+                <td>{usd(u.spentTotalUsd)}</td>
+                <td className="usage-limits">
+                  {u.limits.daily ? `$${u.limits.daily}` : '–'} / {u.limits.weekly ? `$${u.limits.weekly}` : '–'} /{' '}
+                  {u.limits.monthly ? `$${u.limits.monthly}` : '–'}
+                </td>
+                <td>
+                  {u.allowedModels ? `${u.allowedModels.length} model` : t('admin.all')}
+                </td>
+                <td>
+                  <span className={u.isActive ? 'usage-ok' : 'usage-over'}>
+                    {u.isActive ? t('active') : t('frozen')}
+                  </span>
+                </td>
+                <td className="usage-actions">
+                  {/* Semua ikon (opsi a): switch status, Gauge batas, ListChecks model. */}
+                  {!u.isAdmin && (
+                    <label className="usage-switch" title={u.isActive ? t('admin.freeze') : t('admin.activate')}>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={u.isActive}
+                        aria-label={t('admin.switchAria', {
+                          action: u.isActive ? t('admin.freeze') : t('admin.activate'),
+                          name: u.username,
+                        })}
+                        onChange={() => void toggle(u)}
+                      />
+                    </label>
+                  )}
+                  <button
+                    className="usage-icon-btn"
+                    aria-label={t('admin.setLimitAria', { name: u.username })}
+                    title={t('admin.setLimit')}
+                    onClick={() => openLimit(u)}
+                  >
+                    <Gauge size={14} aria-hidden="true" />
+                  </button>
+                  <button
+                    className="usage-icon-btn"
+                    aria-label={t('admin.setModelsAria', { name: u.username })}
+                    title={t('admin.setModels')}
+                    onClick={() => void openModels(u)}
+                  >
+                    <ListChecks size={14} aria-hidden="true" />
+                  </button>
+                  {!u.isAdmin && (
+                    <button
+                      className="usage-danger usage-icon-btn"
+                      aria-label={t('admin.deleteAccAria', { name: u.username })}
+                      title={t('delete')}
+                      onClick={() => setHapusTarget(u)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {limitUser && (
         <div
           className="usage-overlay"

@@ -19,13 +19,20 @@
   color: var(--text-secondary);
 }
 
-.usage-table {
-  width: 100%;
-  border-collapse: collapse;
-  background: var(--bg-elevated);
+/* Tabel lebar menggulir di dalam bingkainya sendiri (pola v2) — halaman/dialog
+   tidak pernah melebar; border & radius di wrapper supaya ikut terlihat. */
+.usage-table-wrap {
+  max-inline-size: 100%;
+  overflow-x: auto;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
-  overflow: hidden;
+  background: var(--bg-elevated);
+}
+
+.usage-table {
+  width: 100%;
+  min-inline-size: 420px;
+  border-collapse: collapse;
   font-size: var(--fs-sm);
 }
 
@@ -1269,6 +1276,12 @@
   align-items: center;
   justify-content: center;
   inline-size: 32px;
+  padding: 0;
+}
+
+/* `padding` form (0 var(--space-4)) menang spesifisitas atas .usage-icon-btn
+   → svg 16px menyusut jadi 0 di dalam tombol 32px. Kembalikan padding ikon. */
+.usage-form .usage-icon-btn {
   padding: 0;
 }
 

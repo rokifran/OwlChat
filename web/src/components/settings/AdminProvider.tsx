@@ -95,68 +95,70 @@ export function ProviderAdmin() {
 
   return (
     <>
-      <table className="usage-table">
-        <thead>
-          <tr>
-            <th>{t('prov.thName')}</th>
-            <th>{t('prov.thEndpoint')}</th>
-            <th>{t('prov.thStatus')}</th>
-            <th>{t('prov.thActions')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {providers.map((p) => (
-            <tr key={p.id}>
-              <td className="usage-mono">{p.name}/</td>
-              <td className="usage-mono">
-                {p.baseUrl} {p.hasKey ? '' : t('prov.noKey')}
-              </td>
-              <td>
-                <span className={p.isActive ? 'usage-ok' : 'usage-over'}>
-                  {p.isActive ? t('active') : t('inactive')}
-                </span>
-                {test[p.id] && <span className="usage-test">{test[p.id]}</span>}
-              </td>
-              <td className="usage-actions">
-                {/* Uji = FlaskConical; Aktifkan/Matikan = switch (duplikat kolom Status). */}
-                <button className="usage-icon-btn" aria-label={t('prov.testAria', { name: p.name })} title={t('test')} onClick={() => void uji(p)}>
-                  <FlaskConical size={14} aria-hidden="true" />
-                </button>
-                <button className="usage-icon-btn" aria-label={t('prov.editAria', { name: p.name })} title={t('edit')} onClick={() => edit(p)}>
-                  <Pencil size={14} aria-hidden="true" />
-                </button>
-                <label className="usage-switch" title={p.isActive ? t('prov.off') : t('prov.on')}>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={p.isActive}
-                    aria-label={t('admin.switchAria', {
-                      action: p.isActive ? t('prov.off') : t('prov.on'),
-                      name: p.name,
-                    })}
-                    onChange={() => void toggle(p)}
-                  />
-                </label>
-                <button
-                  className="usage-danger usage-icon-btn"
-                  aria-label={t('prov.deleteAria', { name: p.name })}
-                  title={t('delete')}
-                  onClick={() => setHapusTarget(p)}
-                >
-                  <Trash2 size={14} aria-hidden="true" />
-                </button>
-              </td>
-            </tr>
-          ))}
-          {providers.length === 0 && (
+      <div className="usage-table-wrap">
+        <table className="usage-table">
+          <thead>
             <tr>
-              <td colSpan={4} className="usage-empty">
-                {t('prov.empty')}
-              </td>
+              <th>{t('prov.thName')}</th>
+              <th>{t('prov.thEndpoint')}</th>
+              <th>{t('prov.thStatus')}</th>
+              <th>{t('prov.thActions')}</th>
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {providers.map((p) => (
+              <tr key={p.id}>
+                <td className="usage-mono">{p.name}/</td>
+                <td className="usage-mono">
+                  {p.baseUrl} {p.hasKey ? '' : t('prov.noKey')}
+                </td>
+                <td>
+                  <span className={p.isActive ? 'usage-ok' : 'usage-over'}>
+                    {p.isActive ? t('active') : t('inactive')}
+                  </span>
+                  {test[p.id] && <span className="usage-test">{test[p.id]}</span>}
+                </td>
+                <td className="usage-actions">
+                  {/* Uji = FlaskConical; Aktifkan/Matikan = switch (duplikat kolom Status). */}
+                  <button className="usage-icon-btn" aria-label={t('prov.testAria', { name: p.name })} title={t('test')} onClick={() => void uji(p)}>
+                    <FlaskConical size={14} aria-hidden="true" />
+                  </button>
+                  <button className="usage-icon-btn" aria-label={t('prov.editAria', { name: p.name })} title={t('edit')} onClick={() => edit(p)}>
+                    <Pencil size={14} aria-hidden="true" />
+                  </button>
+                  <label className="usage-switch" title={p.isActive ? t('prov.off') : t('prov.on')}>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={p.isActive}
+                      aria-label={t('admin.switchAria', {
+                        action: p.isActive ? t('prov.off') : t('prov.on'),
+                        name: p.name,
+                      })}
+                      onChange={() => void toggle(p)}
+                    />
+                  </label>
+                  <button
+                    className="usage-danger usage-icon-btn"
+                    aria-label={t('prov.deleteAria', { name: p.name })}
+                    title={t('delete')}
+                    onClick={() => setHapusTarget(p)}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {providers.length === 0 && (
+              <tr>
+                <td colSpan={4} className="usage-empty">
+                  {t('prov.empty')}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       <form className="usage-form" onSubmit={add}>
         <input
           value={name}
