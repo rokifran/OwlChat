@@ -172,6 +172,7 @@ function ThoughtSteps({
 export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
   const {
     messages,
+    loadingChat,
     streams,
     send,
     stopStream,
@@ -191,6 +192,26 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
   const stream = (activeChatId != null ? streams[activeChatId] : undefined) ?? EMPTY_STREAM;
   const { t } = useLang();
   const [input, setInput] = useState('');
+  // Dropzone overlay: true saat file sedang diseret di atas area chat.
+  // Banner offline (T10 #2) — draf tersimpan saat submit offline, direstore saat online.
+  const [offline, setOffline] = useState(() => !navigator.onLine);
+  useEffect(() => {
+    const on = () => {
+      setOffline(false);
+      const draft = sessionStorage.getItem('owlchat_draft');
+      if (draft) {
+        setInput(draft);
+        sessionStorage.removeItem('owlchat_draft');
+      }
+    };
+    const off = () => setOffline(true);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
   // Dropzone overlay: true saat file sedang diseret di atas area chat.
   const [dragging, setDragging] = useState(false);
   // Lampiran tautan & pin skill dikelola di context (dipakai saat kirim).
@@ -310,7 +331,11 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
       setSendBlocked(true);
       return;
     }
-    setSendBlocked(false);
+    if (!navigator.onLine) {
+      // Submit offline: simpan draf, jangan kirim. Direstore saat kembali online.
+      sessionStorage.setItem('owlchat_draft', input);
+      return;
+    }
     setInput('');
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
     await send(content);
@@ -382,6 +407,13 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
           </button>
         </div>
       )}
+      {offline && (
+        <div className="chat-banner chat-banner-offline" role="status">
+          <span>
+            <TriangleAlert className="icon" size={15} aria-hidden="true" /> {t('chat.offline')}
+          </span>
+        </div>
+      )}
       <div
         className="chat-scroll"
         ref={scrollRef}
@@ -415,6 +447,13 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                 </button>
               ))}
             </div>
+          </div>
+        )}
+        {loadingChat && (
+          <div className="chat-skel-group" aria-busy="true">
+            <div className="chat-skel" style={{ width: '72%' }} />
+            <div className="chat-skel" style={{ width: '60%' }} />
+            <div className="chat-skel" style={{ width: '48%' }} />
           </div>
         )}
         {messages.map((m) => {

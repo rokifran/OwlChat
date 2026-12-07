@@ -122,6 +122,7 @@ const id = {
   'chat.send': 'Kirim',
   'chat.hint': 'OwlChat bisa keliru — periksa informasi penting.',
   'chat.waitStream': 'Chat ini masih menjawab — tunggu selesai atau tekan Berhenti.',
+  'chat.offline': 'Kamu sedang offline',
   'msg.copy': 'Salin',
   'msg.copied': 'Tersalin',
   'think.thinking': 'berpikir',

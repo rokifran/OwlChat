@@ -116,6 +116,7 @@ const en: Dict = {
   'chat.send': 'Send',
   'chat.hint': 'OwlChat can be wrong — double-check important info.',
   'chat.waitStream': 'This chat is still answering — wait for it to finish or press Stop.',
+  'chat.offline': 'You are offline',
   'msg.copy': 'Copy',
   'msg.copied': 'Copied',
   'think.thinking': 'thinking',
