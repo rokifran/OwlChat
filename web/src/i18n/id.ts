@@ -128,6 +128,7 @@ const id = {
   'msg.copy': 'Salin',
   'msg.copied': 'Tersalin',
   'msg.regenerate': 'Regenerasi',
+  'msg.edit': 'Edit',
   'msg.editSave': 'Simpan & kirim ulang',
   'msg.editCancel': 'Batal',
   'msg.fbUp': 'Jawaban bagus',

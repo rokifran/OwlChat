@@ -23,6 +23,7 @@ import {
   RefreshCw,
   ThumbsUp,
   ThumbsDown,
+  Pencil,
 } from 'lucide-react';
 import { useChat, EMPTY_STREAM } from '../contexts/ChatContext';
 import { useLang } from '../contexts/LanguageContext';
@@ -548,16 +549,22 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                     </div>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    className="msg-user-text msg-user-editable"
-                    onClick={() => {
-                      setEditingId(m.id);
-                      setEditingDraft(m.content);
-                    }}
-                  >
-                    {m.content}
-                  </button>
+                  <>
+                    <div className="msg-user-text">{m.content}</div>
+                    <div className="msg-actions">
+                      <MessageActions content={m.content} />
+                      <button
+                        type="button"
+                        className="msg-action"
+                        onClick={() => {
+                          setEditingId(m.id);
+                          setEditingDraft(m.content);
+                        }}
+                      >
+                        <Pencil className="icon" size={13} aria-hidden="true" /> {t('msg.edit')}
+                      </button>
+                    </div>
+                  </>
                 )
               ) : (
                 <>
@@ -586,41 +593,43 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                     />
                   ))}
                   <UsageFooter model={m.model} usage={m.usage} toolCalls={m.toolCalls} />
-                  <MessageActions content={m.content} />
-                  {m.id === lastAssistantId && (
-                    <button
-                      type="button"
-                      className="msg-action"
-                      onClick={() => void regenerate()}
-                      aria-label={t('msg.regenerate')}
-                    >
-                      <RefreshCw size={13} aria-hidden="true" /> {t('msg.regenerate')}
-                    </button>
-                  )}
-                  {m.id > 0 && (
-                    <>
+                  <div className="msg-actions">
+                    <MessageActions content={m.content} />
+                    {m.id === lastAssistantId && (
                       <button
                         type="button"
-                        className={`msg-action msg-fb${m.feedback === 'up' ? ' msg-fb-on' : ''}`}
-                        aria-pressed={m.feedback === 'up'}
-                        aria-label={t('msg.fbUp')}
-                        title={t('msg.fbUp')}
-                        onClick={() => void setFeedback(m.id, 'up')}
+                        className="msg-action"
+                        onClick={() => void regenerate()}
+                        aria-label={t('msg.regenerate')}
                       >
-                        <ThumbsUp size={13} aria-hidden="true" />
+                        <RefreshCw size={13} aria-hidden="true" /> {t('msg.regenerate')}
                       </button>
-                      <button
-                        type="button"
-                        className={`msg-action msg-fb${m.feedback === 'down' ? ' msg-fb-on' : ''}`}
-                        aria-pressed={m.feedback === 'down'}
-                        aria-label={t('msg.fbDown')}
-                        title={t('msg.fbDown')}
-                        onClick={() => void setFeedback(m.id, 'down')}
-                      >
-                        <ThumbsDown size={13} aria-hidden="true" />
-                      </button>
-                    </>
-                  )}
+                    )}
+                    {m.id > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          className={`msg-action msg-fb${m.feedback === 'up' ? ' msg-fb-on' : ''}`}
+                          aria-pressed={m.feedback === 'up'}
+                          aria-label={t('msg.fbUp')}
+                          title={t('msg.fbUp')}
+                          onClick={() => void setFeedback(m.id, 'up')}
+                        >
+                          <ThumbsUp size={13} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          className={`msg-action msg-fb${m.feedback === 'down' ? ' msg-fb-on' : ''}`}
+                          aria-pressed={m.feedback === 'down'}
+                          aria-label={t('msg.fbDown')}
+                          title={t('msg.fbDown')}
+                          onClick={() => void setFeedback(m.id, 'down')}
+                        >
+                          <ThumbsDown size={13} aria-hidden="true" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </>
               )}
             </div>

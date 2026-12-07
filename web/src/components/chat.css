@@ -164,10 +164,21 @@
   gap: var(--space-1);
 }
 
-.msg-user-editable {
-  cursor: pointer;
-  text-align: left;
+/* Baris aksi pesan (Salin / Edit / Regenerasi / 👍👎) — satu baris horizontal. */
+.msg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: flex-start;
+  margin-top: var(--space-1);
 }
+
+/* Bubble user rata kanan — baris aksinya ikut rata kanan, di bawah pesan. */
+.msg-user .msg-actions {
+  align-self: flex-end;
+}
+
 /* ---- Umpan balik 👍👎 (T10 #5): ikon terisi saat terpilih + aksen ---- */
 .msg-fb-on {
   color: var(--accent);
