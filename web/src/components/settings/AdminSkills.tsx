@@ -11,7 +11,8 @@ export function SkillsAdmin() {
   const [name, setName] = useState('');
   const [markdown, setMarkdown] = useState('');
   // Batas server (src/api/skills.ts: MAX_CONTENT) — tombol mati saat lewat.
-  const MAX_CONTENT = 64_000;
+  const MAX_CONTENT = 120_000;
+  const MAX_UPLOAD_MB = 10; // .md/.zip (src/api/skills.ts: MAX_UPLOAD)
   const overLimit = markdown.length > MAX_CONTENT;
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // Install dari GitHub: perintah npx skills add … atau URL repo + nama skill.
@@ -54,6 +55,11 @@ export function SkillsAdmin() {
     if (!file) return;
     e.target.value = '';
     setMsg(null);
+    // Tolak di klien biar tidak mengunggah 20 MB hanya untuk ditolak server.
+    if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+      setMsg({ ok: false, text: t('skill.tooBig', { mb: MAX_UPLOAD_MB }) });
+      return;
+    }
     const fd = new FormData();
     fd.append('file', file);
     const r = await fetch('/api/admin/skills/upload', { method: 'POST', body: fd });
@@ -261,6 +267,9 @@ export function SkillsAdmin() {
             </span>
           )}
         </div>
+        <p className="usage-skill-hint">
+          {t('skill.limits', { mb: MAX_UPLOAD_MB, files: 200 })}
+        </p>
       </form>
       </div>
       {hapusTarget && (

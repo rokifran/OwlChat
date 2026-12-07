@@ -353,7 +353,7 @@ const en: Dict = {
   'skill.repoHint2': 'The skill folder is downloaded whole (multi-file). Scripts are only stored, never executed.',
   'skill.nameOpt2': '(optional — taken from frontmatter name:)',
   'skill.mdLabel': 'Skill markdown',
-  'skill.counter': '{n} / 64,000 characters',
+  'skill.counter': '{n} / 120,000 characters',
   'skill.install': 'Install skill',
   'skill.upload': 'Upload .md / .zip…',
   'skill.uploadTitle': 'Upload a .md or .zip file containing SKILL.md',
@@ -361,6 +361,8 @@ const en: Dict = {
   'skill.skipped': ' ({n} other files in the .zip were ignored)',
   'skill.repoInstalled': 'Skill "{name}" installed ({n} files).',
   'skill.scriptsWarn': ' WARNING: scripts present — never executed, only readable by the model.',
+  'skill.tooBig': 'File is larger than {mb} MB — upload rejected.',
+  'skill.limits': 'Limits: .md/.zip {mb} MB, skill content {mb} MB & {files} files, SKILL.md 120,000 characters.',
 
   'prev.resizeAria': 'Resize preview panel',
   'prev.resizeTitle': 'Drag to resize (double-click to reset)',

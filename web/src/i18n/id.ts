@@ -373,7 +373,7 @@ const id = {
   'skill.repoHint2': 'Folder skill diunduh utuh (multi-file). Script hanya disimpan, tidak dieksekusi.',
   'skill.nameOpt2': '(opsional — otomatis dari frontmatter name:)',
   'skill.mdLabel': 'Markdown skill',
-  'skill.counter': '{n} / 64.000 karakter',
+  'skill.counter': '{n} / 120.000 karakter',
   'skill.install': 'Pasang skill',
   'skill.upload': 'Upload .md / .zip…',
   'skill.uploadTitle': 'Upload file .md atau .zip berisi SKILL.md',
@@ -381,6 +381,8 @@ const id = {
   'skill.skipped': ' ({n} file lain di .zip diabaikan)',
   'skill.repoInstalled': 'Skill "{name}" terinstall ({n} file).',
   'skill.scriptsWarn': ' PERHATIAN: ada script — tidak dieksekusi, hanya bisa dibaca model.',
+  'skill.tooBig': 'File lebih dari {mb} MB — unggahan ditolak.',
+  'skill.limits': 'Batas: .md/.zip {mb} MB, isi skill {mb} MB & {files} file, SKILL.md 120.000 karakter.',
 
   // Panel pratinjau
   'prev.resizeAria': 'Ubah lebar panel pratinjau',

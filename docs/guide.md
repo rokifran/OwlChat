@@ -157,6 +157,10 @@ them via markdown text, `.md`/`.zip` upload, or `npx skills add …` from GitHub
 (**Pengaturan → Admin → MCP & Skill → Skill**). Users activate them per skill
 in **Pengaturan → Tool & Skill → Skill**. Skills containing scripts are marked
 **warn**: scripts are stored, never executed.
+Size limits: SKILL.md ≤ 120,000 characters; uploaded `.md`/`.zip` ≤ 10 MB; a
+skill folder ≤ 10 MB and 200 files; the downloaded repo zipball ≤ 60 MB. The
+request body is capped before buffering, and a zip's declared content size is
+checked before extraction — oversized uploads fail with HTTP 413.
 
 ## 8. Memory
 
