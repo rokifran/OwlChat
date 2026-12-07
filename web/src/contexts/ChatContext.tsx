@@ -21,6 +21,7 @@ export interface ChatMessage {
   files?: { id: number; name: string; mime?: string }[];
   link?: string | null;
   createdAt: string;
+  feedback?: 'up' | 'down' | null;
 }
 
 export interface ToolStep {
@@ -91,8 +92,9 @@ interface ChatState {
   send: (content: string) => Promise<void>;
   /** Regenerasi jawaban asisten terakhir (T10 #3). */
   regenerate: () => Promise<void>;
-  /** Edit pesan user & kirim ulang (T10 #4). */
   editAndResend: (messageId: number, newContent: string) => Promise<void>;
+  /** Umpan balik 👍👎 per pesan asisten (T10 #5). */
+  setFeedback: (messageId: number, value: 'up' | 'down') => Promise<void>;
   stopStream: (chatId?: number) => void;
 }
 
@@ -618,6 +620,25 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [messages, submitTurn]
   );
 
+  // Umpan balik 👍👎 (T10 #5): optimis di klien, PUT server, rollback bila gagal.
+  const setFeedback = useCallback(async (messageId: number, value: 'up' | 'down') => {
+    let prevFeedback: 'up' | 'down' | null | undefined;
+    setMessages((prev) => {
+      prevFeedback = prev.find((x) => x.id === messageId)?.feedback;
+      return prev.map((x) => (x.id === messageId ? { ...x, feedback: value } : x));
+    });
+    const r = await fetch(`/api/chats/messages/${messageId}/feedback`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value }),
+    });
+    if (!r.ok) {
+      setMessages((prev) =>
+        prev.map((x) => (x.id === messageId ? { ...x, feedback: prevFeedback ?? null } : x))
+      );
+    }
+  }, []);
+
   return (
     <ChatContext.Provider
       value={{
@@ -659,6 +680,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         openChat,
         regenerate,
         editAndResend,
+        setFeedback,
         newChat,
         deleteChat,
         send,

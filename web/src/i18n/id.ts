@@ -128,6 +128,8 @@ const id = {
   'msg.regenerate': 'Regenerasi',
   'msg.editSave': 'Simpan & kirim ulang',
   'msg.editCancel': 'Batal',
+  'msg.fbUp': 'Jawaban bagus',
+  'msg.fbDown': 'Jawaban kurang bagus',
   'think.thinking': 'berpikir',
   'think.working': 'sedang bekerja',
 

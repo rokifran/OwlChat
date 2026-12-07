@@ -121,6 +121,8 @@ const en: Dict = {
   'msg.regenerate': 'Regenerate',
   'msg.editSave': 'Save & resend',
   'msg.editCancel': 'Cancel',
+  'msg.fbUp': 'Good answer',
+  'msg.fbDown': 'Bad answer',
   'msg.copied': 'Copied',
   'think.thinking': 'thinking',
   'think.working': 'working',

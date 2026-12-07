@@ -168,6 +168,14 @@
   cursor: pointer;
   text-align: left;
 }
+/* ---- Umpan balik 👍👎 (T10 #5): ikon terisi saat terpilih + aksen ---- */
+.msg-fb-on {
+  color: var(--accent);
+}
+
+.msg-fb-on svg {
+  fill: currentColor;
+}
 
 /* ---- Overlay dropzone (T14): saat file diseret ke area chat ---- */
 /* z-index --z-chat-float: pola T13, di bawah drawer sidebar. Tanpa animasi. */

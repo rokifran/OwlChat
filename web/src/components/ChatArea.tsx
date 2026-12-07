@@ -21,6 +21,8 @@ import {
   Check,
   ChevronDown,
   RefreshCw,
+  ThumbsUp,
+  ThumbsDown,
 } from 'lucide-react';
 import { useChat, EMPTY_STREAM } from '../contexts/ChatContext';
 import { useLang } from '../contexts/LanguageContext';
@@ -185,6 +187,7 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
     dismissQuotaWarning,
     pendingFiles,
     addFiles,
+    setFeedback,
     removePendingFile,
     uploadError,
     dismissUploadError,
@@ -590,6 +593,30 @@ export default function ChatArea({ onOpenMenu }: { onOpenMenu: () => void }) {
                     >
                       <RefreshCw size={13} aria-hidden="true" /> {t('msg.regenerate')}
                     </button>
+                  )}
+                  {m.id > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        className={`msg-action msg-fb${m.feedback === 'up' ? ' msg-fb-on' : ''}`}
+                        aria-pressed={m.feedback === 'up'}
+                        aria-label={t('msg.fbUp')}
+                        title={t('msg.fbUp')}
+                        onClick={() => void setFeedback(m.id, 'up')}
+                      >
+                        <ThumbsUp size={13} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className={`msg-action msg-fb${m.feedback === 'down' ? ' msg-fb-on' : ''}`}
+                        aria-pressed={m.feedback === 'down'}
+                        aria-label={t('msg.fbDown')}
+                        title={t('msg.fbDown')}
+                        onClick={() => void setFeedback(m.id, 'down')}
+                      >
+                        <ThumbsDown size={13} aria-hidden="true" />
+                      </button>
+                    </>
                   )}
                 </>
               )}

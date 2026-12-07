@@ -63,8 +63,12 @@ chats.get('/:id', (c) => {
   const chat = ownChat(Number(c.req.param('id')), c.get('user').id);
   if (!chat) return c.json({ error: 'Tidak ditemukan' }, 404);
   const messages = db
-    .prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY id')
-    .all(chat.id) as MessageRow[];
+    .prepare(
+      `SELECT m.*, fb.value AS feedback FROM messages m
+       LEFT JOIN message_feedback fb ON fb.message_id = m.id
+       WHERE m.chat_id = ? ORDER BY m.id`
+    )
+    .all(chat.id) as (MessageRow & { feedback: 'up' | 'down' | null })[];
   // Peta file milik user (file_ids disimpan sebagai JSON array id).
   const fileMap = new Map(
     (
@@ -94,6 +98,7 @@ chats.get('/:id', (c) => {
         : [],
       createdAt: m.created_at,
       link: m.link ?? null,
+      feedback: m.feedback ?? null,
     })),
     // Skill yang dipin ke percakapan ini (dipilih lewat menu + di chat).
     skills: db
@@ -185,6 +190,26 @@ chats.patch('/messages/:id', async (c) => {
     body.content.trim(),
     msg.id
   );
+  return c.json({ ok: true });
+});
+
+// Umpan balik 👍👎 per pesan (T10 #5) — UPSERT satu nilai per pesan.
+chats.put('/messages/:id/feedback', async (c) => {
+  const msg = db
+    .prepare(
+      `SELECT m.id FROM messages m JOIN chats c ON c.id = m.chat_id
+       WHERE m.id = ? AND c.user_id = ?`
+    )
+    .get(Number(c.req.param('id')), c.get('user').id) as { id: number } | undefined;
+  if (!msg) return c.json({ error: 'Tidak ditemukan' }, 404);
+  const body = await c.req.json<{ value?: string }>().catch(() => null);
+  if (body?.value !== 'up' && body?.value !== 'down') {
+    return c.json({ error: 'value wajib up atau down' }, 400);
+  }
+  db.prepare(
+    `INSERT INTO message_feedback (message_id, value) VALUES (?, ?)
+     ON CONFLICT(message_id) DO UPDATE SET value = excluded.value`
+  ).run(msg.id, body.value);
   return c.json({ ok: true });
 });
 
