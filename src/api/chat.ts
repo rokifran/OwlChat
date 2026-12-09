@@ -328,14 +328,30 @@ chat.post('/stream', async (c) => {
   // percakapan/riwayat yang sudah mapan menang, begitu juga bahasa prompt
   // berkonten.
   const isFirstTurn = history.length === 1;
-  const langLine =
-    (memRow?.language ?? 'id') === 'en'
-      ? isFirstTurn
-        ? "You are OwlChat, a family AI assistant. Answer in the user's language; for opening greetings/questions in this session, use English."
-        : "You are OwlChat, a family AI assistant. Answer in the user's language."
-      : isFirstTurn
-        ? 'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user; sapaan/pertanyaan awal sesi gunakan Bahasa Indonesia.'
-        : 'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user.';
+  // LLM tidak punya jam: tanpa baris ini tanggalnya jatuh ke tanggal pelatihan.
+  // Dihitung per request supaya sesi panjang tetap akurat.
+  const now = new Date();
+  const isEn = (memRow?.language ?? 'id') === 'en';
+  const dtFmt = new Intl.DateTimeFormat(isEn ? 'en-GB' : 'id-ID', {
+    timeZone: 'Asia/Jakarta',
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const dateLine = isEn
+    ? `Current date and time (Asia/Jakarta, WIB): ${dtFmt.format(now)}. This is the authoritative clock for questions about dates, weekdays, or time — ignore your training cutoff.`
+    : `Waktu sekarang (Asia/Jakarta/WIB): ${dtFmt.format(now)}. Ini sumber kebenaran untuk pertanyaan soal tanggal, hari, atau jam — jangan memakai tanggal pelatihanmu.`;
+  const langLine = isEn
+    ? isFirstTurn
+      ? "You are OwlChat, a family AI assistant. Answer in the user's language; for opening greetings/questions in this session, use English."
+      : "You are OwlChat, a family AI assistant. Answer in the user's language."
+    : isFirstTurn
+      ? 'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user; sapaan/pertanyaan awal sesi gunakan Bahasa Indonesia.'
+      : 'Kamu OwlChat, asisten AI keluarga. Jawab dalam bahasa yang dipakai user.';
   try {
     const mcpTools = await listUserTools(user.id);
     const seen = new Set<string>();
@@ -396,6 +412,7 @@ chat.post('/stream', async (c) => {
 
   const systemParts = [
     langLine,
+    dateLine,
     'Untuk file (PDF/DOCX/XLSX), gunakan tool modifikasi_dokumen/spreadsheet — path sudah tersedia di bawah, jangan mengarang path lain.',
     'Untuk GAMBAR: modifikasi_dokumen op "ekstrak_gambar" mengekstrak semua gambar dari PDF menjadi file PNG (path-nya dikembalikan dan otomatis jadi file milik user); op "sisip_gambar" menyisipkan file gambar (png/jpg/webp) ke dokumen Word. Untuk memindahkan gambar PDF → Word, panggil ekstrak_gambar dulu lalu sisip_gambar dengan path hasilnya.',
     'PENTING untuk GAMBAR ke dokumen: teks placeholder seperti "[Gambar 1]" TIDAK menyisipkan gambar apa pun — setiap gambar HARUS dimasukkan lewat op "sisip_gambar" (panggil sekali per gambar, boleh langsung beruntun tanpa menunggu analisis panjang). Jangan berhenti sebelum semua gambar yang diminta user benar-benar tersisip; sisanya cukup dijelaskan singkat di akhir.',
