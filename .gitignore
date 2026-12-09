@@ -15,6 +15,7 @@ graphify-out/
 
 # Konfigurasi agent & editor pribadi (tidak untuk repo opensource)
 .opencode/
+.omp/
 AGENTS.md
 .claude/
 .cursor/
