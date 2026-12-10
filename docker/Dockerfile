@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
 # Dependency Python MCP server (versi terkunci saat build — tidak ada unduhan runtime).
 # uv dibake: launcher `uvx` untuk MCP registry (paket di-download saat connect,
 # cache hilang saat recreate — MCP manual tetap perlu reinstall, lihat README).
-RUN pip install --no-cache-dir mcp==1.30.0 uv pypdf pikepdf python-docx openpyxl httpx reportlab pdf2docx
+RUN pip install --no-cache-dir mcp==1.30.0 uv pypdf pikepdf python-docx openpyxl httpx reportlab pdf2docx requests
 
 WORKDIR /app
 ENV NODE_ENV=production DATA_DIR=/app/data PYTHON_BIN=python3

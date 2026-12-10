@@ -154,13 +154,23 @@ When you ask a question, the model may use built-in tools automatically:
 
 Skills = multi-file instruction packs attachable to chats. The admin installs
 them via markdown text, `.md`/`.zip` upload, or `npx skills add …` from GitHub
-(**Pengaturan → Admin → MCP & Skill → Skill**). Users activate them per skill
-in **Pengaturan → Tool & Skill → Skill**. Skills containing scripts are marked
-**warn**: scripts are stored, never executed.
+in **Pengaturan → Tool & Skill → Skill**. Skills that ship scripts run them
+only on demand: the model calls `jalankan_skill(skill, script, args)` after
+reading `SKILL.md`, with the working directory set to the user's file folder,
+the server's Python interpreter, the server environment, a 180 s timeout, and
+`.py`/`.sh`/`.js`/`.mjs`/`.cjs` only. Nothing runs during install.
+Files the script creates in the user's folder are reported (`HASIL_FILE:`) and
+attached to the reply automatically.
 Size limits: SKILL.md ≤ 120,000 characters; uploaded `.md`/`.zip` ≤ 10 MB; a
-skill folder ≤ 10 MB and 200 files; the downloaded repo zipball ≤ 60 MB. The
-request body is capped before buffering, and a zip's declared content size is
-checked before extraction — oversized uploads fail with HTTP 413.
+skill folder ≤ 10 MB and 200 files. Installing from GitHub downloads only the
+skill folder (Git Trees API + raw files), so monorepo skills work regardless of
+repo size. The repo tree is cached for 10 minutes, so installing several skills
+from one repo costs a single API call. Without authentication GitHub allows 60
+API calls/hour — set `GITHUB_TOKEN` (any PAT, no scopes needed) in `.env` for
+5000/hour; installs then typically cost one call per repo, not per skill. If
+the API is unavailable it falls back to the repo zipball, capped at 60 MB. The
+body is capped before buffering, and a zip's declared content size is checked
+before extraction — oversized uploads fail with HTTP 413.
 
 ## 8. Memory
 

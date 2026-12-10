@@ -448,7 +448,7 @@ chat.post('/stream', async (c) => {
   }
   if (activeSkills.length > 0) {
     systemParts.push(
-      'Skill berikut aktif untuk user ini. SEBELUM memakai sebuah skill, panggil tool baca_skill(skill="<nama>") untuk memuat instruksi lengkapnya, lalu ikuti instruksinya bila relevan dengan permintaan user:',
+      'Skill berikut aktif untuk user ini. SEBELUM memakai sebuah skill, panggil tool baca_skill(skill="<nama>") untuk memuat instruksi lengkapnya, lalu ikuti instruksinya bila relevan dengan permintaan user. Bila SKILL.md menyuruh menjalankan skrip bawaannya, pakai tool jalankan_skill(skill, script, args) — jangan tulis ulang skripnya:',
       ...activeSkills.map((s) => `- ${s.name}${s.description ? ': ' + s.description : ''}`)
     );
   }

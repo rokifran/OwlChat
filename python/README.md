@@ -11,7 +11,8 @@ that Node spawns as a child process when a chat needs them. The four big ones:
 | `pencarian_web` | web search (SearXNG/Brave/Exa/Tavily/DuckDuckGo, admin-selected) + read sources | httpx, duckduckgo-search |
 
 Smaller ones live in `python/tools/`: code execution, diagrams (mermaid), SVG,
-memory, skills.
+memory, skills (`baca_skill` reads a skill; `jalankan_skill` runs a script
+bundled with a skill, cwd = the user's file folder, timeout 180 s).
 
 One security rule worth knowing: Node decides file paths (they belong to the
 user session). Python never receives arbitrary paths from the LLM, only

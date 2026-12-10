@@ -2,7 +2,8 @@
 // upload .md atau .zip berisi SKILL.md / unduh dari repo GitHub), semua user
 // bisa pakai — toggle per user. Skill multi-file tersimpan di
 // DATA_DIR/skills/<slug>/; model memuat isinya on-demand lewat tool
-// `baca_skill` (python/tools/skills.py) — script tidak pernah dieksekusi.
+// `baca_skill`, dan menjalankan skrip bawaannya lewat `jalankan_skill`
+// (keduanya di python/tools/skills.py). Tidak ada eksekusi saat install.
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import db from '../lib/db.js';
@@ -86,23 +87,62 @@ export function syncSkillDirs(): void {
   }
 }
 
+export interface ParsedSkill {
+  name: string;
+  description: string;
+  content: string;
+}
+
+interface SkillFiles {
+  files: number;
+  hasScripts: boolean;
+}
+
+interface SkillFile {
+  rel: string;
+  data: Buffer;
+}
+
 // Parse markdown skill: frontmatter YAML minimal (name, description) opsional.
 // Tanpa frontmatter → nama dari fallback (nama file / input admin).
 export function parseSkillMd(
   raw: string,
   fallbackName?: string
-): { name: string; description: string; content: string } | { error: string } {
+): ParsedSkill | { error: string } {
   let content = raw.replace(/\r\n/g, '\n');
   let name = '';
   let description = '';
   const fm = content.match(/^---\n([\s\S]*?)\n---\n?/);
   if (fm?.[1]) {
-    for (const line of fm[1].split('\n')) {
-      const kv = line.match(/^(\w+)\s*:\s*(.*)$/);
+    const lines = fm[1].split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const kv = lines[i]!.match(/^(\w+)\s*:\s*(.*)$/);
       if (!kv?.[1] || kv[2] === undefined) continue;
-      const val = kv[2].trim().replace(/^["']|["']$/g, '');
-      if (kv[1] === 'name') name = val;
-      if (kv[1] === 'description') description = val;
+      const key = kv[1];
+      let val = kv[2].trim();
+      // Block scalar YAML (`|` literal, `>` folded, plus `-`/`+`/indent
+      // indikator): isinya baris menjorok di bawah kunci. Gaya ini umum untuk
+      // deskripsi panjang di skill marketplace.
+      const block = val.match(/^([|>])[+-]?\d?$/);
+      if (block) {
+        const body: string[] = [];
+        let j = i + 1;
+        for (; j < lines.length; j++) {
+          const line = lines[j]!;
+          if (line.trim() && !/^\s/.test(line)) break;
+          body.push(line);
+        }
+        i = j - 1;
+        while (body.length && !body[body.length - 1]!.trim()) body.pop();
+        const indents = body.filter((l) => l.trim()).map((l) => l.match(/^\s*/)![0].length);
+        const indent = indents.length ? Math.min(...indents) : 0;
+        const text = body.map((l) => l.slice(indent));
+        val = block[1] === '|' ? text.join('\n') : text.join(' ').replace(/ +/g, ' ');
+      } else {
+        val = val.replace(/^["']|["']$/g, '');
+      }
+      if (key === 'name') name = val;
+      if (key === 'description') description = val;
     }
     content = content.slice(fm[0].length);
   }
@@ -112,33 +152,61 @@ export function parseSkillMd(
   if (content.length > MAX_CONTENT) {
     return { error: `Isi skill terlalu besar (maks ${MAX_CONTENT} karakter)` };
   }
-  return { name: slug, description: description.slice(0, 500), content };
+  return { name: slug, description: description.replace(/\s+/g, ' ').trim().slice(0, 500), content };
 }
 
-function insertSkill(parsed: { name: string; description: string; content: string }) {
+function insertSkill(parsed: ParsedSkill) {
   const r = db
     .prepare('INSERT INTO skills (name, description, content) VALUES (?, ?, ?)')
     .run(parsed.name, parsed.description, parsed.content);
   return { id: Number(r.lastInsertRowid), name: parsed.name };
 }
 
-// Ekstrak semua file di bawah `prefix` (folder skill di dalam zip) ke disk.
-// Aman: tolak path dengan '..', batasi jumlah & ukuran. Script hanya DISIMPAN.
+// Tulis file skill ke DATA_DIR/skills/<destName>. Aman: tolak path dengan
+// '..', batasi jumlah & ukuran.
+function writeSkillFiles(
+  destName: string,
+  files: SkillFile[]
+): SkillFiles | { error: string } {
+  if (files.length === 0) return { error: 'Tidak ada file di folder skill' };
+  if (files.length > MAX_SKILL_FILES) {
+    return { error: `Terlalu banyak file (maks ${MAX_SKILL_FILES})` };
+  }
+  let total = 0;
+  const dest = skillDir(destName);
+  for (const { rel, data } of files) {
+    if (rel.includes('..') || path.isAbsolute(rel)) {
+      return { error: `Path tidak aman di skill: ${rel}` };
+    }
+    total += data.length;
+    if (total > MAX_SKILL_SIZE) {
+      return { error: `Total isi skill terlalu besar (maks ${MAX_SKILL_MB} MB)` };
+    }
+  }
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.mkdirSync(dest, { recursive: true });
+  for (const { rel, data } of files) {
+    const target = path.join(dest, rel);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, data);
+  }
+  return {
+    files: files.length,
+    hasScripts: files.some((c) => /\.(sh|py|js|ts|rb|pl)$/.test(c.rel)),
+  };
+}
+
+// Ekstrak semua file di bawah `prefix` dari zip ke disk skill.
 async function extractSkillFolder(
   zip: JSZip,
   prefix: string,
   destName: string
-): Promise<{ files: number; hasScripts: boolean } | { error: string }> {
-  const dest = skillDir(destName);
+): Promise<SkillFiles | { error: string }> {
   const entries = Object.keys(zip.files).filter(
     (n) => n.startsWith(prefix) && n !== prefix && !zip.files[n]?.dir
   );
-  if (entries.length === 0) return { error: 'Tidak ada file di folder skill' };
-  if (entries.length > MAX_SKILL_FILES) {
-    return { error: `Terlalu banyak file (maks ${MAX_SKILL_FILES})` };
-  }
   // Tolak zip bomb SEBELUM dekompresi: ukuran isi menurut central directory
-  // harus muat. Pengecekan aktual di bawah tetap ada (isi bisa berbohong).
+  // harus muat. Pengecekan aktual tetap ada di writeSkillFiles.
   let declared = 0;
   for (const n of entries) {
     const size = zipEntrySize(zip, n);
@@ -148,33 +216,149 @@ async function extractSkillFolder(
       return { error: `Total isi skill terlalu besar (maks ${MAX_SKILL_MB} MB)` };
     }
   }
-  let total = 0;
-  const contents: { rel: string; data: Buffer }[] = [];
+  const contents: SkillFile[] = [];
   for (const n of entries) {
-    const rel = n.slice(prefix.length);
-    if (rel.includes('..') || path.isAbsolute(rel)) {
-      return { error: `Path tidak aman di zip: ${n}` };
-    }
     const entry = zip.files[n];
     if (!entry) continue;
-    const buf = await entry.async('nodebuffer');
-    total += buf.length;
-    if (total > MAX_SKILL_SIZE) {
-      return { error: `Total isi skill terlalu besar (maks ${MAX_SKILL_MB} MB)` };
+    contents.push({ rel: n.slice(prefix.length), data: await entry.async('nodebuffer') });
+  }
+  return writeSkillFiles(destName, contents);
+}
+
+// Header GitHub API. Token opsional (GITHUB_TOKEN) menaikkan rate limit
+// 60/jam → 5000/jam; tanpa token instalasi tetap jalan.
+function githubHeaders(): Record<string, string> {
+  const h: Record<string, string> = { accept: 'application/vnd.github+json' };
+  if (process.env.GITHUB_TOKEN) h.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  return h;
+}
+
+interface TreeEntry {
+  path: string;
+  type: string;
+  size?: number;
+}
+
+interface RepoTree {
+  entries: TreeEntry[];
+  truncated: boolean;
+}
+
+// Cache tree per repo@branch. Satu repo biasanya berisi puluhan skill, dan
+// tanpa cache setiap install menghabiskan satu jatah API (60/jam tanpa token).
+// Gagal ambil tree TIDAK di-cache supaya bisa dicoba lagi.
+const TREE_TTL_MS = 10 * 60_000;
+const treeCache = new Map<string, { at: number; tree: RepoTree }>();
+
+// Error di sini berarti API GitHub bermasalah (bukan folder tidak ada) —
+// jalur zipball masih mungkin menolong untuk repo kecil.
+class GitHubApiError extends Error {}
+
+async function repoTree(repo: string, branch: string): Promise<RepoTree> {
+  const key = `${repo}@${branch}`;
+  const hit = treeCache.get(key);
+  if (hit && Date.now() - hit.at < TREE_TTL_MS) return hit.tree;
+
+  const res = await fetch(
+    `https://api.github.com/repos/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+    { headers: githubHeaders() }
+  ).catch(() => null);
+  if (!res) throw new GitHubApiError('jaringan ke api.github.com gagal');
+  if (!res.ok) {
+    // 403/429 = rate limit. Tanpa pesan ini pengguna melihat "repo tidak
+    // ditemukan", padahal repo-nya sehat.
+    const reset = Number(res.headers.get('x-ratelimit-reset') ?? 0);
+    const kapan = reset ? new Date(reset * 1000).toISOString().slice(11, 16) + ' UTC' : '?';
+    throw new GitHubApiError(
+      res.status === 403 || res.status === 429
+        ? `Batas API GitHub habis (${res.headers.get('x-ratelimit-limit') ?? 60}/jam). ` +
+          `Coba lagi setelah ${kapan}, atau set GITHUB_TOKEN untuk 5000/jam.`
+        : `api.github.com menolak (HTTP ${res.status})`
+    );
+  }
+  const payload = (await res.json()) as { tree?: TreeEntry[]; truncated?: boolean };
+  const tree: RepoTree = { entries: payload.tree ?? [], truncated: !!payload.truncated };
+  treeCache.set(key, { at: Date.now(), tree });
+  return tree;
+}
+
+// Unduh HANYA folder skill lewat Git Trees API + raw file, bukan zipball
+// seluruh repo. Monorepo (nexu-io/open-design: 205 MB, 2191 folder skill) jadi
+// bisa dipasang tanpa menembus batas ukuran repo.
+async function fetchSkillViaTree(
+  repo: string,
+  branch: string,
+  subpath: string,
+  skill: string
+): Promise<{ files: SkillFile[] } | { error: string; api?: boolean }> {
+  let tree: RepoTree;
+  try {
+    tree = await repoTree(repo, branch);
+  } catch (err) {
+    // api=true → pemanggil boleh coba zipball; murni masalah kuota/jaringan.
+    if (err instanceof GitHubApiError) return { error: err.message, api: true };
+    throw err;
+  }
+  const entries = tree.entries;
+  if (entries.length === 0) return { error: 'Struktur repo kosong', api: true };
+
+  // Kandidat folder SKILL.md: subpath eksplisit, lokasi umum marketplace, lalu
+  // folder mana pun yang namanya = nama skill.
+  const roots = entries
+    .filter((e) => e.type === 'blob' && e.path.endsWith('/SKILL.md'))
+    .map((e) => e.path.slice(0, -'/SKILL.md'.length));
+  if (roots.length === 0) return { error: 'Tidak ada SKILL.md di repo ini' };
+  const candidates: string[] = [];
+  if (subpath) candidates.push(subpath.replace(/\/+$/, ''));
+  candidates.push(`skills/${skill}`, `.claude/skills/${skill}`);
+  const byName = roots.find((r) => r.split('/').pop() === skill);
+  if (byName) candidates.push(byName);
+  const root = candidates.find((p) => roots.includes(p));
+  if (!root) {
+    const contoh = roots
+      .slice(0, 8)
+      .map((r) => r.split('/').pop())
+      .join(', ');
+    return {
+      error: tree.truncated
+        ? `Folder skill "${skill}" tidak ketemu (struktur repo terpotong GitHub — pakai URL /tree/<branch>/<folder>)`
+        : `Folder skill "${skill}" tidak ditemukan di repo. Contoh yang ada: ${contoh}`,
+    };
+  }
+
+  const inFolder = entries.filter((e) => e.type === 'blob' && e.path.startsWith(root + '/'));
+  if (inFolder.length > MAX_SKILL_FILES) {
+    return { error: `Terlalu banyak file (maks ${MAX_SKILL_FILES})` };
+  }
+  if (inFolder.reduce((n, e) => n + (e.size ?? 0), 0) > MAX_SKILL_SIZE) {
+    return { error: `Total isi skill terlalu besar (maks ${MAX_SKILL_MB} MB)` };
+  }
+
+  // File diunduh paralel (6 sekaligus) dari raw.githubusercontent.com — satu
+  // request per file, tidak memotong kuota API.
+  const files: SkillFile[] = [];
+  let total = 0;
+  const queue = [...inFolder];
+  const worker = async () => {
+    for (let e = queue.shift(); e; e = queue.shift()) {
+      const rel = e.path.slice(root.length + 1);
+      const url = `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(
+        branch
+      )}/${e.path.split('/').map(encodeURIComponent).join('/')}`;
+      const r = await fetch(url).catch(() => null);
+      if (!r || !r.ok) throw new Error(`${rel}: HTTP ${r?.status ?? 'jaringan gagal'}`);
+      const data = Buffer.from(await r.arrayBuffer());
+      total += data.length;
+      if (total > MAX_SKILL_SIZE) throw new Error(`isi skill melebihi ${MAX_SKILL_MB} MB`);
+      files.push({ rel, data });
     }
-    contents.push({ rel, data: buf });
-  }
-  fs.rmSync(dest, { recursive: true, force: true });
-  fs.mkdirSync(dest, { recursive: true });
-  for (const { rel, data } of contents) {
-    const target = path.join(dest, rel);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, data);
-  }
-  return {
-    files: contents.length,
-    hasScripts: contents.some((c) => /\.(sh|py|js|ts|rb|pl)$/.test(c.rel)),
   };
+  try {
+    await Promise.all(Array.from({ length: Math.min(6, queue.length) }, worker));
+  } catch (err) {
+    return { error: `Gagal mengunduh file skill — ${(err as Error).message}` };
+  }
+  return { files };
 }
 
 // Cari folder skill di dalam zip: direktori terdangkal yang memuat SKILL.md.
@@ -381,61 +565,74 @@ adminSkills.post('/repo', async (c) => {
   const { repo, subpath, skill } = target;
   let { branch } = target;
 
-  // Branch tidak eksplisit → tanyakan default branch ke API GitHub.
-  if (!branch) {
-    const meta = await fetch(`https://api.github.com/repos/${repo}`).catch(() => null);
-    if (!meta || !meta.ok) {
-      return c.json({ error: `Repo tidak ditemukan (${meta?.status ?? 'jaringan gagal'})` }, 502);
+  // Branch tidak eksplisit → ref `HEAD` (didukung Trees API, raw, dan
+  // codeload). Tanpa panggilan `GET /repos/{repo}` berarti satu request API
+  // lebih sedikit per install.
+  if (!branch) branch = 'HEAD';
+
+  const viaTree = await fetchSkillViaTree(repo, branch, subpath, skill);
+  let parsed: ParsedSkill | { error: string };
+  let extracted: SkillFiles | { error: string };
+  if ('files' in viaTree) {
+    const md = viaTree.files.find((f) => f.rel === 'SKILL.md');
+    if (!md) return c.json({ error: 'SKILL.md tidak ikut terunduh' }, 502);
+    parsed = parseSkillMd(md.data.toString('utf8'), skill);
+    if ('error' in parsed) return c.json({ error: parsed.error }, 400);
+    extracted = writeSkillFiles(parsed.name, viaTree.files);
+  } else if (!viaTree.api) {
+    // Folder memang tidak ada / isi terlalu besar → zipball tidak akan menolong.
+    return c.json({ error: viaTree.error }, 404);
+  } else {
+    // API GitHub ditolak (rate limit/offline) → fallback zipball repo kecil.
+    // codeload menerima `zip/HEAD` dan `zip/<branch>`, bukan `refs/heads/...`.
+    const ref = branch === 'HEAD' ? 'HEAD' : `refs/heads/${branch}`;
+    const res = await fetch(`https://codeload.github.com/${repo}/zip/${ref}`).catch(() => null);
+    if (!res || !res.ok) {
+      return c.json(
+        {
+          error: `${viaTree.error} — unduhan cadangan juga gagal (HTTP ${res?.status ?? 'jaringan'})`,
+        },
+        res?.status === 404 ? 404 : 502
+      );
     }
-    branch = ((await meta.json()) as { default_branch?: string }).default_branch ?? 'main';
+    const buf = await readBodyCapped(res, MAX_REPO_DOWNLOAD);
+    if (!buf) {
+      return c.json(
+        {
+          error: `${viaTree.error} — repo ini juga melebihi ${MAX_REPO_MB} MB, jadi unduhan cadangan tidak dipakai.`,
+        },
+        413
+      );
+    }
+    let zip: JSZip;
+    try {
+      zip = await JSZip.loadAsync(buf);
+    } catch {
+      return c.json({ error: 'Arsip repo tidak bisa dibaca' }, 502);
+    }
+    // Kandidat folder: subpath eksplisit, lalu lokasi umum, lalu nama folder.
+    const allRoots = Object.keys(zip.files)
+      .filter((n) => !zip.files[n]?.dir && n.endsWith('/SKILL.md'))
+      .map((n) => n.slice(0, -'SKILL.md'.length));
+    const topSeg = allRoots[0]?.split('/')[0];
+    const topLevel = topSeg ? topSeg + '/' : '';
+    const candidates: string[] = [];
+    if (subpath) candidates.push(`${topLevel}${subpath.replace(/\/+$/, '')}/`);
+    candidates.push(`${topLevel}skills/${skill}/`, `${topLevel}.claude/skills/${skill}/`);
+    const byName = allRoots.find((r) => r.endsWith(`/${skill}/`));
+    if (byName) candidates.push(byName);
+    const root = candidates.find((p) => zip.files[p + 'SKILL.md']);
+    if (!root) {
+      return c.json({ error: `Folder skill "${skill}" (dengan SKILL.md) tidak ditemukan di repo` }, 404);
+    }
+    const rootEntry = zip.files[root + 'SKILL.md'];
+    if (!rootEntry || (zipEntrySize(zip, root + 'SKILL.md') ?? 0) > MAX_SKILL_SIZE) {
+      return c.json({ error: `SKILL.md terlalu besar (maks ${MAX_SKILL_MB} MB)` }, 400);
+    }
+    parsed = parseSkillMd(await rootEntry.async('string'), skill);
+    if ('error' in parsed) return c.json({ error: parsed.error }, 400);
+    extracted = await extractSkillFolder(zip, root, parsed.name);
   }
-
-  const url = `https://codeload.github.com/${repo}/zip/refs/heads/${branch}`;
-  const res = await fetch(url).catch(() => null);
-  if (!res || !res.ok) {
-    return c.json({ error: `Repo tidak bisa diunduh (${res?.status ?? 'jaringan gagal'})` }, 502);
-  }
-  const buf = await readBodyCapped(res, MAX_REPO_DOWNLOAD);
-  if (!buf) {
-    return c.json({ error: `Repo terlalu besar (maks ${MAX_REPO_MB} MB)` }, 413);
-  }
-
-  let zip: JSZip;
-  try {
-    zip = await JSZip.loadAsync(buf);
-  } catch {
-    return c.json({ error: 'Arsip repo tidak bisa dibaca' }, 502);
-  }
-
-  // Kandidat folder: subpath eksplisit, lalu lokasi umum, lalu SKILL.md mana pun
-  // yang direktorinya diakhiri nama skill.
-  const allRoots = Object.keys(zip.files)
-    .filter((n) => !zip.files[n]?.dir && n.endsWith('/SKILL.md'))
-    .map((n) => n.slice(0, -'SKILL.md'.length));
-  const topSeg = allRoots[0]?.split('/')[0];
-  const topLevel = topSeg ? topSeg + '/' : '';
-  const candidates: string[] = [];
-  if (subpath) candidates.push(`${topLevel}${subpath.replace(/\/+$/, '')}/`);
-  candidates.push(`${topLevel}skills/${skill}/`, `${topLevel}.claude/skills/${skill}/`);
-  const byName = allRoots.find((r) => r.endsWith(`/${skill}/`));
-  if (byName) candidates.push(byName);
-  const root = candidates.find((p) => zip.files[p + 'SKILL.md']);
-  if (!root) {
-    return c.json({ error: `Folder skill "${skill}" (dengan SKILL.md) tidak ditemukan di repo` }, 404);
-  }
-
-  const rootEntry = zip.files[root + 'SKILL.md'];
-  if (!rootEntry) {
-    return c.json({ error: `Folder skill "${skill}" (dengan SKILL.md) tidak ditemukan di repo` }, 404);
-  }
-  if ((zipEntrySize(zip, root + 'SKILL.md') ?? 0) > MAX_SKILL_SIZE) {
-    return c.json({ error: `SKILL.md terlalu besar (maks ${MAX_SKILL_MB} MB)` }, 400);
-  }
-
-  const raw = await rootEntry.async('string');
-  const parsed = parseSkillMd(raw, skill);
-  if ('error' in parsed) return c.json({ error: parsed.error }, 400);
-  const extracted = await extractSkillFolder(zip, root, parsed.name);
   if ('error' in extracted) return c.json({ error: extracted.error }, 400);
 
   try {

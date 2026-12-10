@@ -22,7 +22,12 @@ from tools.diagrams import DIAGRAM_TOOL, handle_diagrams
 from tools.markdown import MD_TOOL, handle_markdown
 from tools.memory import MEMORY_TOOL, RECALL_TOOL, handle_memory, handle_recall
 from tools.search import SEARCH_TOOL, handle_search
-from tools.skills import SKILL_READ_TOOL, handle_skills
+from tools.skills import (
+    SKILL_READ_TOOL,
+    SKILL_RUN_TOOL,
+    handle_skill_run,
+    handle_skills,
+)
 from tools.spreadsheet import XLSX_TOOL, handle_spreadsheet
 from tools.svg import SVG_TOOL, handle_svg
 from tools.web_read import READ_TOOL, handle_read
@@ -30,13 +35,13 @@ from tools.web_read import READ_TOOL, handle_read
 MAX_OUTPUT = 60_000  # karakter yang dikembalikan ke LLM
 
 # Tool berat (CPU/RAM tinggi) dibatasi semaphore; sisanya paralel penuh via executor.
-HEAVY = {"modifikasi_dokumen", "jalankan_kode"}
+HEAVY = {"modifikasi_dokumen", "jalankan_kode", "jalankan_skill"}
 TOOL_MAX_PARALLEL = max(1, int(os.environ.get("TOOL_MAX_PARALLEL", "2")))
 _heavy = asyncio.Semaphore(TOOL_MAX_PARALLEL)  # dibaca sekali saat import — berlaku saat server spawn
 
 app = Server("owlchat-tools")
 
-TOOLS: list[Tool] = [DOCS_TOOL, MD_TOOL, XLSX_TOOL, SEARCH_TOOL, DIAGRAM_TOOL, SVG_TOOL, READ_TOOL, SKILL_READ_TOOL, CODE_TOOL, MEMORY_TOOL, RECALL_TOOL]
+TOOLS: list[Tool] = [DOCS_TOOL, MD_TOOL, XLSX_TOOL, SEARCH_TOOL, DIAGRAM_TOOL, SVG_TOOL, READ_TOOL, SKILL_READ_TOOL, SKILL_RUN_TOOL, CODE_TOOL, MEMORY_TOOL, RECALL_TOOL]
 
 HANDLERS = {
     "modifikasi_dokumen": handle_documents,
@@ -47,6 +52,7 @@ HANDLERS = {
     "buat_svg": handle_svg,
     "baca_url": handle_read,
     "baca_skill": handle_skills,
+    "jalankan_skill": handle_skill_run,
     "jalankan_kode": handle_code_run,
     "simpan_memori": handle_memory,
     "ingat": handle_recall,
