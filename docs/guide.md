@@ -58,6 +58,12 @@ vLLM, etc.). Two paths:
 Model prices can be entered manually, or click **Sinkronkan otomatis** to pull
 OpenRouter prices. Prices are used to compute usage & quota.
 
+Reasoning options are loaded per model automatically: from the provider's
+model metadata when available (e.g. OpenCode), or from the models.dev /
+OpenRouter catalog (e.g. CommandCode). Under **Provider & Harga → Reasoning
+per model** an admin can override a model manually, mark it as having no
+reasoning, or reset it back to automatic.
+
 ![Admin provider](screenshots/admin-provider.png)
 
 ---
@@ -87,7 +93,8 @@ For each user:
 - **Attachments**: the `+` button, drag & drop, or paste (Ctrl/⌘+V). PDF,
   DOCX, XLSX, images, text. Their content becomes context for the answer.
 - **Copy** answers, **edit** messages, and react 👍/👎 below each message.
-- Model and reasoning effort are selected in the header.
+- Model and reasoning effort are selected in the header. Effort options follow
+  the selected model; models without reasoning hide the selector.
 - Suggested prompts appear when the chat is empty; click to start.
 
 ![OwlChat chat](screenshots/chat.png)

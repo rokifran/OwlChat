@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from './AuthContext';
 import { useLang } from './LanguageContext';
@@ -46,13 +46,14 @@ export const EMPTY_STREAM: StreamState = {
   steps: [],
 };
 
-export type Effort = 'low' | 'medium' | 'high';
-// Label effort diterjemahkan via i18n keys eff.* (EffortSelect) — T20.
-export const EFFORTS: { value: Effort }[] = [
-  { value: 'low' },
-  { value: 'medium' },
-  { value: 'high' },
-];
+export interface ReasoningInfo {
+  supported: boolean;
+  efforts: string[];
+  defaultEffort: string | null;
+  source?: string;
+}
+
+const EMPTY_EFFORTS: string[] = [];
 
 interface ChatState {
   chats: ChatSummary[];
@@ -66,8 +67,9 @@ interface ChatState {
   toggleFavorite: (m: string) => void;
   model: string;
   setModel: (m: string) => void;
-  effort: Effort;
-  setEffort: (e: Effort) => void;
+  efforts: string[];
+  effort: string | null;
+  setEffort: (e: string) => void;
   quotaWarning: string | null;
   quotaBlocked: string | null;
   dismissQuotaWarning: () => void;
@@ -140,13 +142,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   );
   const [models, setModels] = useState<string[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
+  const [reasoningByModel, setReasoningByModel] = useState<Record<string, ReasoningInfo>>({});
   const [model, setModelState] = useState(() => localStorage.getItem('owlchat_model') ?? '');
-  const [effort, setEffortState] = useState<Effort>(() => {
-    const v = localStorage.getItem('owlchat_effort');
-    return v === 'low' || v === 'high' ? v : 'medium';
-  });
-  const setEffort = useCallback((e: Effort) => {
-    setEffortState(e);
+  const [effortPref, setEffortPref] = useState<string>(
+    () => localStorage.getItem('owlchat_effort') ?? 'medium'
+  );
+  const setEffort = useCallback((e: string) => {
+    setEffortPref(e);
     localStorage.setItem('owlchat_effort', e);
   }, []);
   const [quotaWarning, setQuotaWarning] = useState<string | null>(null);
@@ -198,12 +200,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     try {
       const r = await fetch('/api/models');
       if (!r.ok) return;
-      const d = (await r.json()) as { models?: string[]; favorites?: string[] } | null;
+      const d = (await r.json()) as {
+        models?: string[];
+        favorites?: string[];
+        reasoning?: Record<string, ReasoningInfo>;
+      } | null;
       if (d?.models?.length) {
         setModels(d.models);
         setModelState((m) => (m && d.models!.includes(m) ? m : d.models![0]!));
       }
       if (d?.favorites) setFavorites(d.favorites);
+      if (d?.reasoning) setReasoningByModel(d.reasoning);
     } catch {
       /* offline — biarkan list lama */
     }
@@ -216,13 +223,32 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onFocus = () => void loadModels();
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    window.addEventListener('owlchat:models-changed', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('owlchat:models-changed', onFocus);
+    };
   }, [loadModels]);
 
   const setModel = useCallback((m: string) => {
     setModelState(m);
     localStorage.setItem('owlchat_model', m);
   }, []);
+
+  // Opsi effort mengikuti capability model terpilih. Pilihan tersimpan dipakai
+  // kalau masih valid; kalau tidak, pakai default katalog atau level tengah.
+  const currentReasoning = reasoningByModel[model];
+  const efforts = useMemo(
+    () => (currentReasoning?.supported ? currentReasoning.efforts : EMPTY_EFFORTS),
+    [currentReasoning]
+  );
+  const effort = useMemo<string | null>(() => {
+    if (efforts.length < 2) return null;
+    if (efforts.includes(effortPref)) return effortPref;
+    const def = currentReasoning?.defaultEffort;
+    if (def && efforts.includes(def)) return def;
+    return efforts[Math.floor(efforts.length / 2)] ?? null;
+  }, [efforts, effortPref, currentReasoning]);
 
   // Toggle favorit per user — optimis di klien, simpan ke server, rollback bila gagal.
   const toggleFavorite = useCallback(
@@ -422,7 +448,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           body: JSON.stringify({
             chatId,
             model: model || undefined,
-            effort,
+            effort: effort ?? undefined,
             content,
             fileIds: fileIds.length ? fileIds : undefined,
             link: link ?? undefined,
@@ -722,6 +748,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         toggleFavorite,
         model,
         setModel,
+        efforts,
         effort,
         setEffort,
         quotaWarning,

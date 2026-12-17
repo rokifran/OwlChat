@@ -5,6 +5,7 @@
 import db from './db.js';
 import { config } from './config.js';
 import { decryptSecret, encryptSecret, isEncrypted } from './secretbox.js';
+import { parseProviderModelReasoning, type ReasoningCapability } from './reasoning.js';
 
 export interface Provider {
   id: number;
@@ -78,13 +79,25 @@ export function resolveModel(modelId: string): ResolvedModel {
   return { upstreamModel: modelId, provider: defaultProvider() };
 }
 
+export interface ProviderModel {
+  id: string;
+  // undefined = provider tidak memberi metadata; objek = eksplisit (termasuk supported:false).
+  reasoning?: ReasoningCapability;
+}
+
 // Ambil daftar model dari satu provider (endpoint /models OpenAI-compatible).
-export async function fetchProviderModels(p: ResolvedProvider): Promise<string[]> {
+export async function fetchProviderModels(p: ResolvedProvider): Promise<ProviderModel[]> {
   const r = await fetch(`${p.baseUrl}/models`, {
     headers: p.apiKey ? { Authorization: `Bearer ${p.apiKey}` } : {},
     signal: AbortSignal.timeout(10_000),
   });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const d = (await r.json()) as { data?: { id: string }[] };
-  return (d.data ?? []).map((m) => m.id);
+  const d = (await r.json()) as { data?: Record<string, unknown>[] };
+  const out: ProviderModel[] = [];
+  for (const m of d.data ?? []) {
+    if (!m || typeof m.id !== 'string') continue;
+    const reasoning = parseProviderModelReasoning(m);
+    out.push(reasoning ? { id: m.id, reasoning } : { id: m.id });
+  }
+  return out;
 }

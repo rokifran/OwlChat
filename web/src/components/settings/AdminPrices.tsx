@@ -31,15 +31,19 @@ export function PriceEditor() {
         synced?: { model: string; inputPerMillion: number; outputPerMillion: number }[];
         unmatched?: string[];
         removed?: number;
+        reasoningSynced?: number;
         error?: string;
       };
       if (!r.ok) setSyncMsg(d.error ?? t('err.sync'));
-      else
+      else {
+        window.dispatchEvent(new Event('owlchat:models-changed'));
         setSyncMsg(
           t('price.synced', { n: d.synced?.length ?? 0 }) +
             (d.removed ? t('price.syncRemoved', { n: d.removed }) : '') +
+            (d.reasoningSynced ? t('price.syncReasoning', { n: d.reasoningSynced }) : '') +
             t('price.syncUnmatched', { n: d.unmatched?.length ?? 0 })
         );
+      }
     } finally {
       setSyncing(false);
       void load();

@@ -15,6 +15,7 @@ import { requireAuth } from './middleware.js';
 import { checkQuota, recordUsage } from '../lib/quota.js';
 import { listUserTools, callUserTool } from '../lib/mcpRunner.js';
 import { resolveModel } from '../lib/providers.js';
+import { resolveReasoning } from '../lib/reasoning.js';
 import { readAllowedModels } from './models.js';
 
 const chat = new Hono();
@@ -226,12 +227,6 @@ chat.post('/stream', async (c) => {
   if (!body?.chatId || !body?.content?.trim()) {
     return c.json({ error: 'chatId dan content wajib' }, 400);
   }
-  // Effort reasoning (ala Claude/Gemini): dikirim sebagai reasoning_effort.
-  const EFFORTS = ['low', 'medium', 'high'] as const;
-  type Effort = (typeof EFFORTS)[number];
-  const effort: Effort | null = (EFFORTS as readonly string[]).includes(body.effort ?? '')
-    ? (body!.effort as Effort)
-    : null;
   const row = db
     .prepare('SELECT * FROM chats WHERE id = ? AND user_id = ?')
     .get(body.chatId, user.id) as ChatRow | undefined;
@@ -261,6 +256,12 @@ chat.post('/stream', async (c) => {
       403
     );
   }
+  // Effort reasoning: hanya nilai yang didukung capability model yang dikirim
+  // sebagai reasoning_effort. Nilai di luar daftar diabaikan (perilaku lama).
+  const cap = resolveReasoning(model);
+  const allowedEfforts = cap?.supported ? cap.efforts : [];
+  const requestedEffort = typeof body.effort === 'string' ? body.effort.trim().toLowerCase() : '';
+  const effort: string | null = allowedEfforts.includes(requestedEffort) ? requestedEffort : null;
   // Routing ke provider: id ber-prefix `<name>/` → provider itu, selain itu default (env).
   const routed = resolveModel(model);
   const provider = routed.provider;

@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import db from '../lib/db.js';
 import { encryptSecret } from '../lib/secretbox.js';
 import { fetchProviderModels, listProviders } from '../lib/providers.js';
+import { deleteReasoningForProviderPrefix } from '../lib/reasoning.js';
 import { requireAdmin, requireAuth } from './middleware.js';
 
 export const providers = new Hono();
@@ -90,8 +91,9 @@ providers.delete('/:id', (c) => {
   const prices = db
     .prepare('DELETE FROM model_prices WHERE model LIKE ? || \'/%\'')
     .run(row.name);
+  const deletedReasoning = deleteReasoningForProviderPrefix(row.name);
   db.prepare('DELETE FROM providers WHERE id = ?').run(id);
-  return c.json({ ok: true, deletedPrices: prices.changes });
+  return c.json({ ok: true, deletedPrices: prices.changes, deletedReasoning });
 });
 
 // Uji koneksi: /models harus jawab 200.

@@ -35,8 +35,10 @@ migrateProviderKeys();
 // ada (mis. diset manual) tidak ditimpa — timpa penuh lewat tombol admin.
 void syncPrices(false)
   .then((r) => {
-    if (r.synced.length > 0) {
-      console.log(`[price-sync] ${r.synced.length} harga model terisi dari OpenRouter`);
+    if (r.synced.length > 0 || r.reasoningSynced > 0) {
+      console.log(
+        `[price-sync] ${r.synced.length} harga model terisi dari OpenRouter; ${r.reasoningSynced} model punya capability reasoning`
+      );
     }
   })
   .catch((err) => console.error('[price-sync] dilewati:', (err as Error).message));

@@ -7,6 +7,12 @@ import path from 'node:path';
 import { hashPassword } from '../lib/auth.js';
 import { getAuthUser, requireAdmin, requireAuth } from './middleware.js';
 import { spentFor, limitsFor } from '../lib/quota.js';
+import {
+  deleteReasoningOverride,
+  listReasoningOverrides,
+  sanitizeOverrideInput,
+  setReasoningOverride,
+} from '../lib/reasoning.js';
 
 const admin = new Hono();
 admin.use('*', requireAuth);
@@ -219,6 +225,31 @@ admin.post('/prices/sync', async (c) => {
   } catch (err) {
     return c.json({ error: (err as Error).message }, 502);
   }
+});
+
+// ---- Override kemampuan reasoning per model ----
+admin.get('/reasoning', (c) => c.json({ overrides: listReasoningOverrides() }));
+
+admin.put('/reasoning', async (c) => {
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
+  if (!body) return c.json({ error: 'Body tidak valid' }, 400);
+  const model = typeof body.model === 'string' ? body.model.trim() : '';
+  if (!model || model.length > 200) return c.json({ error: 'model wajib diisi' }, 400);
+  const parsed = sanitizeOverrideInput({
+    supported: body.supported,
+    efforts: body.efforts,
+    defaultEffort: body.defaultEffort,
+  });
+  if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+  setReasoningOverride(model, parsed.cap);
+  return c.json({ ok: true, override: { model, ...parsed.cap } });
+});
+
+admin.delete('/reasoning', (c) => {
+  const model = (c.req.query('model') ?? '').trim();
+  if (!model) return c.json({ error: 'model wajib' }, 400);
+  deleteReasoningOverride(model);
+  return c.json({ ok: true });
 });
 
 // ---- Versi & self-update ----

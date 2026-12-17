@@ -4,7 +4,14 @@ import { config } from '../lib/config.js';
 import db from '../lib/db.js';
 import { requireAuth } from './middleware.js';
 import { spentFor, limitsFor, checkQuota } from '../lib/quota.js';
-import { defaultProvider, fetchProviderModels, listProviders } from '../lib/providers.js';
+import { defaultProvider, fetchProviderModels, listProviders, type ProviderModel } from '../lib/providers.js';
+import {
+  cacheModelsDevReasoningForProvider,
+  replaceProviderReasoning,
+  resolveReasoning,
+  UNKNOWN_REASONING,
+  type ResolvedReasoning,
+} from '../lib/reasoning.js';
 
 export const models = new Hono();
 models.use('*', requireAuth);
@@ -39,10 +46,6 @@ function readFavorites(userId: number): string[] {
 }
 
 models.get('/', async (c) => {
-  const defaults: { models: string[]; favorites: string[] } = {
-    models: [config.defaultModel],
-    favorites: [],
-  };
   // Provider default (env) tanpa prefix; provider lain ber-prefix `<name>/`.
   const def = defaultProvider();
   const providers = [
@@ -55,25 +58,44 @@ models.get('/', async (c) => {
   ];
   // Belum ada provider sama sekali (env kosong + tabel kosong) → kosong;
   // admin harus menambahkan provider dulu lewat dashboard.
-  if (providers.length === 0) return c.json({ models: [], favorites: [] });
+  if (providers.length === 0) return c.json({ models: [], favorites: [], reasoning: {} });
   const list: string[] = [];
   const seen = new Set<string>();
   for (const p of providers) {
-    let ids: string[];
+    let entries: ProviderModel[];
     try {
-      ids = await fetchProviderModels(p);
+      entries = await fetchProviderModels(p);
     } catch {
       continue; // provider gagal dijangkau → lewati, jangan tampilkan.
     }
-    for (const id of ids) {
-      const full = p.name ? `${p.name}/${id}` : id;
+    // Metadata native (mis. OpenCode) masuk cache provider; entry tanpa
+    // metadata native dibersihkan agar cache lama tidak basi.
+    replaceProviderReasoning(
+      entries.map((m) => ({
+        model: p.name ? `${p.name}/${m.id}` : m.id,
+        cap: m.reasoning,
+      }))
+    );
+    // Provider tanpa metadata native (mis. CommandCode) → isi dari models.dev
+    // berdasarkan nama/host provider; entry yang sudah ada tidak ditimpa.
+    await cacheModelsDevReasoningForProvider(p, entries);
+    for (const m of entries) {
+      const full = p.name ? `${p.name}/${m.id}` : m.id;
       if (!seen.has(full)) {
         seen.add(full);
         list.push(full);
       }
     }
   }
-  if (list.length === 0) return c.json(defaults);
+  if (list.length === 0) {
+    return c.json({
+      models: [config.defaultModel],
+      favorites: [],
+      reasoning: {
+        [config.defaultModel]: resolveReasoning(config.defaultModel) ?? UNKNOWN_REASONING,
+      },
+    });
+  }
   // Default model diurutkan paling atas.
   const rest = list.filter((i) => i !== config.defaultModel).sort();
   const sorted = list.includes(config.defaultModel)
@@ -87,9 +109,12 @@ models.get('/', async (c) => {
   const visible = allowed ? sorted.filter((m) => allowed.includes(m)) : sorted;
   // Favorit disaring: hanya id yang masih tersedia.
   const available = new Set(visible);
+  const reasoning: Record<string, ResolvedReasoning> = {};
+  for (const m of visible) reasoning[m] = resolveReasoning(m) ?? UNKNOWN_REASONING;
   return c.json({
     models: visible,
     favorites: readFavorites(c.get('user').id).filter((f) => available.has(f)),
+    reasoning,
   });
 });
 

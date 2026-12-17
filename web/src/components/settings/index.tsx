@@ -26,6 +26,7 @@ import { SearchAdmin } from './AdminSearch';
 import { McpAdmin } from './AdminMcp';
 import { SkillsAdmin } from './AdminSkills';
 import { PriceEditor } from './AdminPrices';
+import { ReasoningAdmin } from './AdminReasoning';
 import '../usage.css';
 import './settings.css';
 
@@ -66,6 +67,8 @@ const SECTIONS: Section[] = [
       <ProviderAdmin />
       <SubTitle k="set.priceTable" />
       <PriceEditor />
+      <SubTitle k="set.reasoningTable" />
+      <ReasoningAdmin />
     </>
   ) },
   { key: 'admin-search', label: 'set.search', icon: Search, adminOnly: true, render: () => <SearchAdmin /> },

@@ -3,12 +3,23 @@
 // start (isi yang belum ada harga saja) — agar deploy baru langsung terharga.
 import db from './db.js';
 import { defaultProvider, fetchProviderModels, listProviders } from './providers.js';
+import {
+  cacheModelsDevReasoningForProvider,
+  clearModelsDevCache,
+  parseProviderModelReasoning,
+  pruneCatalogReasoning,
+  replaceProviderReasoning,
+  resolveReasoning,
+  storeCatalogReasoning,
+  type ReasoningCapability,
+} from './reasoning.js';
 
 export interface SyncResult {
   synced: { model: string; inputPerMillion: number; outputPerMillion: number }[];
   unmatched: string[];
   // Jumlah harga yatim yang dihapus (hanya sync tombol, semua provider terjangkau).
   removed?: number;
+  reasoningSynced: number;
 }
 
 const OPENROUTER_MODELS = 'https://openrouter.ai/api/v1/models';
@@ -18,11 +29,11 @@ const OPENROUTER_MODELS = 'https://openrouter.ai/api/v1/models';
 // 2. Cocok persis (case-insensitive) ke id OpenRouter.
 // 3. Kalau tidak ada, cocok akhiran: "glm-5.3-flash" → "z-ai/glm-5.3-flash"
 //    (alias satu model yang sama di provider berbeda → harga sama).
-function matchOpenRouter(
-  orMap: Map<string, [number, number]>,
+function matchOpenRouter<T>(
+  orMap: Map<string, T>,
   routerId: string,
   strippable: Set<string>
-): [number, number] | null {
+): T | null {
   let s = routerId;
   for (;;) {
     const slash = s.indexOf('/');
@@ -35,9 +46,9 @@ function matchOpenRouter(
   }
   const lower = s.toLowerCase();
   const direct = orMap.get(lower);
-  if (direct) return direct;
-  for (const [id, price] of orMap) {
-    if (id.endsWith('/' + lower)) return price;
+  if (direct !== undefined) return direct;
+  for (const [id, value] of orMap) {
+    if (id.endsWith('/' + lower)) return value;
   }
   return null;
 }
@@ -47,6 +58,7 @@ function matchOpenRouter(
 const WRAPPER_PREFIXES = new Set(['cmc', 'openrouter', 'ocg']);
 
 export async function syncPrices(overwrite: boolean): Promise<SyncResult> {
+  if (overwrite) clearModelsDevCache();
   // Semua model dari semua provider aktif, dengan namespace yang sama seperti /api/models.
   const def = defaultProvider();
   const providers = [
@@ -64,8 +76,16 @@ export async function syncPrices(overwrite: boolean): Promise<SyncResult> {
   let allProvidersFetched = providers.length > 0;
   for (const p of providers) {
     try {
-      for (const id of await fetchProviderModels(p)) {
-        const full = p.name ? `${p.name}/${id}` : id;
+      const entries = await fetchProviderModels(p);
+      replaceProviderReasoning(
+        entries.map((m) => ({
+          model: p.name ? `${p.name}/${m.id}` : m.id,
+          cap: m.reasoning,
+        }))
+      );
+      await cacheModelsDevReasoningForProvider(p, entries);
+      for (const m of entries) {
+        const full = p.name ? `${p.name}/${m.id}` : m.id;
         if (!seen.has(full)) {
           seen.add(full);
           routerIds.push(full);
@@ -81,23 +101,36 @@ export async function syncPrices(overwrite: boolean): Promise<SyncResult> {
   const strippable = new Set(WRAPPER_PREFIXES);
   for (const p of listProviders()) strippable.add(p.name.toLowerCase());
 
-  let orModels: { id: string; pricing?: { prompt?: string; completion?: string } }[] = [];
+  interface OrModel {
+    id: string;
+    pricing?: { prompt?: string; completion?: string };
+    reasoning?: unknown;
+    supported_parameters?: unknown;
+  }
+  let orModels: OrModel[];
   try {
     const r = await fetch(OPENROUTER_MODELS, { signal: AbortSignal.timeout(10_000) });
-    const d = (await r.json()) as { data?: typeof orModels };
+    const d = (await r.json()) as { data?: OrModel[] };
     orModels = d.data ?? [];
   } catch {
     throw new Error('Gagal mengambil harga dari OpenRouter');
   }
 
-  // Per juta token = harga per token × 1e6. Map id-lowercase → [in, out].
-  const orMap = new Map<string, [number, number]>();
+  // Per juta token = harga per token × 1e6. Satu entry menyimpan harga +
+  // capability reasoning agar matching model cukup sekali.
+  interface OrEntry {
+    price: [number, number] | null;
+    reasoning: ReasoningCapability | null;
+  }
+  const orMap = new Map<string, OrEntry>();
   for (const m of orModels) {
     const inUsd = Number(m.pricing?.prompt);
     const outUsd = Number(m.pricing?.completion);
-    if (Number.isFinite(inUsd) && Number.isFinite(outUsd)) {
-      orMap.set(m.id.toLowerCase(), [inUsd * 1e6, outUsd * 1e6]);
-    }
+    const price: [number, number] | null =
+      Number.isFinite(inUsd) && Number.isFinite(outUsd) ? [inUsd * 1e6, outUsd * 1e6] : null;
+    const reasoning = parseProviderModelReasoning(m) ?? null;
+    if (!price && !reasoning) continue;
+    orMap.set(m.id.toLowerCase(), { price, reasoning });
   }
 
   const upsert = db.prepare(
@@ -109,25 +142,26 @@ export async function syncPrices(overwrite: boolean): Promise<SyncResult> {
     'INSERT OR IGNORE INTO model_prices (model, input_per_million, output_per_million) VALUES (?, ?, ?)'
   );
 
-  const result: SyncResult = { synced: [], unmatched: [] };
+  const result: SyncResult = { synced: [], unmatched: [], reasoningSynced: 0 };
   for (const id of routerIds) {
     const hit = matchOpenRouter(orMap, id, strippable);
-    if (!hit) {
+    if (!hit?.price) {
       result.unmatched.push(id);
-      continue;
-    }
-    const [inUsd, outUsd] = hit;
-    if (overwrite) {
-      upsert.run(id, inUsd, outUsd);
     } else {
-      // Auto-start: jangan sentuh harga yang sudah ada (bisa jadi diset manual).
-      insertOnly.run(id, inUsd, outUsd);
+      const [inUsd, outUsd] = hit.price;
+      if (overwrite) {
+        upsert.run(id, inUsd, outUsd);
+      } else {
+        // Auto-start: jangan sentuh harga yang sudah ada (bisa jadi diset manual).
+        insertOnly.run(id, inUsd, outUsd);
+      }
+      result.synced.push({ model: id, inputPerMillion: inUsd, outputPerMillion: outUsd });
     }
-    result.synced.push({ model: id, inputPerMillion: inUsd, outputPerMillion: outUsd });
+    if (hit?.reasoning) storeCatalogReasoning(id, hit.reasoning, 'openrouter');
   }
 
-  // Harga yatim: key yang tidak lagi milik provider manapun. Dibersihkan hanya
-  // lewat tombol (overwrite) DAN saat semua provider tadi terjangkau.
+  // Harga & cache reasoning yatim: hanya bersihkan lewat tombol (overwrite)
+  // DAN saat semua provider tadi terjangkau.
   if (overwrite && allProvidersFetched) {
     const all = new Set(routerIds);
     const stale = db
@@ -138,6 +172,11 @@ export async function syncPrices(overwrite: boolean): Promise<SyncResult> {
     const del = db.prepare('DELETE FROM model_prices WHERE model = ?');
     for (const m of stale) del.run(m);
     result.removed = stale.length;
+    pruneCatalogReasoning(all);
   }
+  result.reasoningSynced = routerIds.reduce(
+    (n, id) => n + (resolveReasoning(id)?.supported ? 1 : 0),
+    0
+  );
   return result;
 }

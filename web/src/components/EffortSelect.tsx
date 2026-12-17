@@ -1,18 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Zap, Gauge, Sparkles } from 'lucide-react';
-import { useChat, EFFORTS, type Effort } from '../contexts/ChatContext';
+import { Brain, Check, CircleOff, Flame, Gauge, Sparkles, Zap } from 'lucide-react';
+import { useChat } from '../contexts/ChatContext';
 import { useLang } from '../contexts/LanguageContext';
 import './effortSelect.css';
 
+const KNOWN_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+type KnownLevel = (typeof KNOWN_LEVELS)[number];
+const isKnownLevel = (v: string): v is KnownLevel =>
+  (KNOWN_LEVELS as readonly string[]).includes(v);
+
 // Icon effort dari lucide — satu sistem icon dengan seluruh aplikasi.
-function EffortIcon({ value, size = 15 }: { value: Effort; size?: number }) {
+function EffortIcon({ value, size = 15 }: { value: string; size?: number }) {
   switch (value) {
+    case 'none':
+      return <CircleOff size={size} aria-hidden="true" />;
+    case 'minimal':
     case 'low':
       return <Zap size={size} aria-hidden="true" />;
     case 'medium':
       return <Gauge size={size} aria-hidden="true" />;
     case 'high':
       return <Sparkles size={size} aria-hidden="true" />;
+    case 'xhigh':
+    case 'max':
+      return <Flame size={size} aria-hidden="true" />;
+    default:
+      return <Brain size={size} aria-hidden="true" />;
   }
 }
 
@@ -20,12 +33,17 @@ function EffortIcon({ value, size = 15 }: { value: Effort; size?: number }) {
 // (flat, bukan emoji) bisa ditampilkan. Pola sama dengan menu unduhan
 // di PreviewPanel.
 export default function EffortSelect() {
-  const { effort, setEffort } = useChat();
+  const { efforts, effort, setEffort } = useChat();
   const { t } = useLang();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const labelOf = (v: Effort): string => t(`eff.${v}` as const);
-  const shortOf = (v: Effort): string => t(`eff.${v}Short` as const);
+  const labelOf = (v: string): string => (isKnownLevel(v) ? t(`eff.${v}`) : v);
+  const shortOf = (v: string): string => (isKnownLevel(v) ? t(`eff.${v}Short`) : v);
+
+  // Opsi berubah (ganti model / reload capability) → tutup menu lama.
+  useEffect(() => {
+    setOpen(false);
+  }, [efforts]);
 
   // Tutup saat klik di luar.
   useEffect(() => {
@@ -47,7 +65,9 @@ export default function EffortSelect() {
     };
   }, [open]);
 
-  const current = EFFORTS.find((e) => e.value === effort) ?? EFFORTS[1]!;
+  // Model tanpa reasoning / hanya satu level tidak butuh dropdown.
+  if (efforts.length < 2 || !effort) return null;
+  const current = effort;
   return (
     <div className="effort" ref={rootRef}>
       <button
@@ -59,28 +79,28 @@ export default function EffortSelect() {
         title={t('eff.title')}
         onClick={() => setOpen((o) => !o)}
       >
-        <EffortIcon value={current.value} />
-        <span className="effort-full">{labelOf(current.value)}</span>
-        <span className="effort-short">{shortOf(current.value)}</span>
+        <EffortIcon value={current} />
+        <span className="effort-full">{labelOf(current)}</span>
+        <span className="effort-short">{shortOf(current)}</span>
         <span className="effort-chevron" aria-hidden="true">
           ▾
         </span>
       </button>
       {open && (
         <div className="effort-menu" role="menu">
-          {EFFORTS.map((e) => (
+          {efforts.map((value) => (
             <button
-              key={e.value}
+              key={value}
               role="menuitem"
-              className={e.value === effort ? 'effort-item active' : 'effort-item'}
+              className={value === effort ? 'effort-item active' : 'effort-item'}
               onClick={() => {
-                setEffort(e.value);
+                setEffort(value);
                 setOpen(false);
               }}
             >
-              <EffortIcon value={e.value} size={16} />
-              <span>{labelOf(e.value)}</span>
-              {e.value === effort && <Check className="effort-check" size={14} aria-hidden="true" />}
+              <EffortIcon value={value} size={16} />
+              <span>{labelOf(value)}</span>
+              {value === effort && <Check className="effort-check" size={14} aria-hidden="true" />}
             </button>
           ))}
         </div>
