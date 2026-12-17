@@ -464,6 +464,24 @@ chat.post('/stream', async (c) => {
     c.header('X-Quota-Warning', JSON.stringify(quota.warnings));
   }
 
+  // OpenCode Go mewajibkan x-opencode-session stabil per percakapan; tanpa itu
+  // gateway menjawab 400 MissingSessionID (routing + prompt caching).
+  const isOpenCodeGo = (() => {
+    try {
+      const u = new URL(provider.baseUrl);
+      return u.hostname.toLowerCase().endsWith('opencode.ai') && u.pathname.includes('/go/');
+    } catch {
+      return false;
+    }
+  })();
+  const upstreamHeaders = {
+    'Content-Type': 'application/json',
+    ...(provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {}),
+    ...(isOpenCodeGo
+      ? { 'x-opencode-session': `owlchat-chat-${row.id}`, 'User-Agent': 'OwlChat' }
+      : {}),
+  };
+
   return streamSSE(c, async (s) => {
     // State di luar try — catch harus bisa membacanya untuk simpan parsial.
     const allUsage: Required<Pick<Usage, 'prompt_tokens' | 'completion_tokens'>> = {
@@ -493,12 +511,7 @@ chat.post('/stream', async (c) => {
         try {
           const r = await fetch(`${provider.baseUrl}/chat/completions`, {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(provider.apiKey
-                ? { Authorization: `Bearer ${provider.apiKey}` }
-                : {}),
-            },
+            headers: upstreamHeaders,
             body: JSON.stringify({
               model: upstreamModel,
               messages,
